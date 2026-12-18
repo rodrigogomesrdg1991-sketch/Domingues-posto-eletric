@@ -1,0 +1,1507 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Zap,
+  BatteryCharging,
+  Wind,
+  Coffee,
+  MapPin,
+  Activity,
+  Gauge,
+  Clock,
+  Lightbulb,
+  Sparkles,
+  Gift,
+  CheckCircle2,
+  Car,
+  Box,
+  Upload,
+  RotateCcw,
+  Play,
+  Pause,
+  Thermometer,
+  Droplets,
+  TrendingUp,
+  ShieldCheck,
+  Euro,
+  Sliders
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid
+} from 'recharts';
+
+// --- DATOS INICIALES: ESTACIÓN DOMINGUES · LA CORUÑA ---
+const INITIAL_BAYS = [
+  {
+    id: 'BAHIA-01',
+    number: '01',
+    status: 'charging',
+    vehicle: 'Porsche Taycan 4S',
+    colorLabel: 'Gris Metalizado',
+    plate: '4829 LMG',
+    architecture: '800V',
+    powerKw: 248.4,
+    maxKw: 350,
+    soc: 68,
+    targetSoc: 85,
+    kwhDelivered: 42.6,
+    timeRemainingMin: 11,
+    tempC: 34,
+    vipMember: 'Socio Platino'
+  },
+  {
+    id: 'BAHIA-02',
+    number: '02',
+    status: 'charging',
+    vehicle: 'Tesla Model 3 Long Range',
+    colorLabel: 'Blanco Perla',
+    plate: '9104 MKR',
+    architecture: '400V',
+    powerKw: 164.2,
+    maxKw: 350,
+    soc: 54,
+    targetSoc: 80,
+    kwhDelivered: 31.8,
+    timeRemainingMin: 16,
+    tempC: 31,
+    vipMember: 'Socio Oro'
+  },
+  {
+    id: 'BAHIA-03',
+    number: '03',
+    status: 'available',
+    vehicle: 'Plaza Disponible',
+    colorLabel: 'Conector CCS2 350 kW',
+    plate: '—',
+    architecture: '800V / 400V',
+    powerKw: 0,
+    maxKw: 350,
+    soc: 0,
+    targetSoc: 80,
+    kwhDelivered: 0,
+    timeRemainingMin: 0,
+    tempC: 17,
+    vipMember: null
+  },
+  {
+    id: 'BAHIA-04',
+    number: '04',
+    status: 'charging',
+    vehicle: 'BMW i7 xDrive60',
+    colorLabel: 'Gris Óxido',
+    plate: '2271 MNT',
+    architecture: '400V',
+    powerKw: 186.5,
+    maxKw: 350,
+    soc: 42,
+    targetSoc: 90,
+    kwhDelivered: 29.4,
+    timeRemainingMin: 24,
+    tempC: 32,
+    vipMember: 'Socio Platino'
+  }
+];
+
+const INITIAL_ESPRESSO_ORDERS = [
+  {
+    id: 'ORD-401',
+    bay: 'Bahía 01',
+    guest: 'Porsche Taycan 4S',
+    item: 'Espresso Doble Etiopía + Croissant de Mantequilla',
+    status: 'preparando',
+    eta: '2 min'
+  },
+  {
+    id: 'ORD-402',
+    bay: 'Bahía 02',
+    guest: 'Tesla Model 3 LR',
+    item: 'Flat White de Avena + Tarta de Santiago',
+    status: 'listo',
+    eta: 'Listo en barra'
+  },
+  {
+    id: 'ORD-403',
+    bay: 'Bahía 04',
+    guest: 'BMW i7 xDrive60',
+    item: 'Cortado Descafeinado + Agua Mineral Cabreiroá',
+    status: 'preparando',
+    eta: '3 min'
+  }
+];
+
+const CHARGING_CURVE_TEMPLATES = {
+  'BAHIA-01': [
+    { soc: '10%', kw: 268 },
+    { soc: '20%', kw: 270 },
+    { soc: '35%', kw: 264 },
+    { soc: '50%', kw: 256 },
+    { soc: '68%', kw: 248 },
+    { soc: '80%', kw: 165 },
+    { soc: '90%', kw: 85 }
+  ],
+  'BAHIA-02': [
+    { soc: '10%', kw: 242 },
+    { soc: '20%', kw: 228 },
+    { soc: '35%', kw: 198 },
+    { soc: '54%', kw: 164 },
+    { soc: '70%', kw: 112 },
+    { soc: '80%', kw: 78 },
+    { soc: '90%', kw: 45 }
+  ],
+  'BAHIA-03': [
+    { soc: '10%', kw: 0 },
+    { soc: '20%', kw: 0 },
+    { soc: '35%', kw: 0 },
+    { soc: '50%', kw: 0 },
+    { soc: '70%', kw: 0 },
+    { soc: '80%', kw: 0 },
+    { soc: '90%', kw: 0 }
+  ],
+  'BAHIA-04': [
+    { soc: '10%', kw: 195 },
+    { soc: '20%', kw: 194 },
+    { soc: '35%', kw: 190 },
+    { soc: '42%', kw: 186 },
+    { soc: '65%', kw: 148 },
+    { soc: '80%', kw: 102 },
+    { soc: '90%', kw: 58 }
+  ]
+};
+
+const ENERGY_MIX_DATA = [
+  { hora: '18:00', eolica: 310, bateria: 90, red: 40 },
+  { hora: '19:00', eolica: 360, bateria: 120, red: 55 },
+  { hora: '20:00', eolica: 420, bateria: 150, red: 60 },
+  { hora: '21:00', eolica: 465, bateria: 140, red: 45 },
+  { hora: '21:30', eolica: 492, bateria: 135, red: 30 }
+];
+
+const formatES = (num, decimals = 1) =>
+  Number(num).toLocaleString('es-ES', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  });
+
+// --- COMPONENTE: VISOR 3D ARQUITECTÓNICO PARA MODELOS .GLB ---
+function Hub3DViewer({
+  bays,
+  canopyLighting,
+  pavilionWarmth,
+  customModels,
+  onUploadGlb,
+  onResetGlb,
+  onUpdateTransform
+}) {
+  const containerRef = useRef(null);
+  const sceneRef = useRef(null);
+  const slotsRef = useRef({});
+  const loaderRef = useRef(null);
+  const threeRef = useRef(null);
+  const canopyLightRef = useRef(null);
+  const pavilionLightRef = useRef(null);
+  const [status3D, setStatus3D] = useState('loading');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [loadingBay, setLoadingBay] = useState(null);
+
+  // Construye una silueta estilizada de EV por defecto cuando no hay .glb cargado
+  const buildPlaceholderEV = (THREE, colorHex = 0x5c6675) => {
+    const group = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      metalness: 0.72,
+      roughness: 0.24
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1220,
+      metalness: 0.9,
+      roughness: 0.1
+    });
+    const wheelMat = new THREE.MeshStandardMaterial({
+      color: 0x161920,
+      roughness: 0.85,
+      metalness: 0.2
+    });
+    const lightMat = new THREE.MeshStandardMaterial({
+      color: 0xf7e7ce,
+      emissive: 0xf7e7ce,
+      emissiveIntensity: 1.4
+    });
+    const tailMat = new THREE.MeshStandardMaterial({
+      color: 0xd94848,
+      emissive: 0xd94848,
+      emissiveIntensity: 1.2
+    });
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.56, 4.35), bodyMat);
+    chassis.position.y = 0.56;
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    group.add(chassis);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.52, 2.15), glassMat);
+    cabin.position.set(0, 1.05, -0.15);
+    cabin.castShadow = true;
+    group.add(cabin);
+
+    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 24);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelPositions = [
+      [-0.92, 0.34, 1.32],
+      [0.92, 0.34, 1.32],
+      [-0.92, 0.34, -1.32],
+      [0.92, 0.34, -1.32]
+    ];
+    wheelPositions.forEach(([x, y, z]) => {
+      const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+      wheel.position.set(x, y, z);
+      wheel.castShadow = true;
+      group.add(wheel);
+    });
+
+    const frontLight = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.06), lightMat);
+    frontLight.position.set(0, 0.64, 2.18);
+    group.add(frontLight);
+
+    const rearLight = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.06), tailMat);
+    rearLight.position.set(0, 0.68, -2.18);
+    group.add(rearLight);
+
+    group.userData.isPlaceholder = true;
+    return group;
+  };
+
+  // Inicialización de Three.js + OrbitControls + GLTFLoader vía CDN ESM
+  useEffect(() => {
+    let mounted = true;
+    let animationId;
+    let renderer;
+    let controls;
+    let handleResize;
+
+    async function initScene() {
+      try {
+        const [THREE, { OrbitControls }, { GLTFLoader }] = await Promise.all([
+          import('https://esm.sh/three@0.160.0'),
+          import('https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js'),
+          import('https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js')
+        ]);
+
+        if (!mounted || !containerRef.current) return;
+
+        threeRef.current = THREE;
+        loaderRef.current = new GLTFLoader();
+
+        const container = containerRef.current;
+        const width = container.clientWidth || 800;
+        const height = container.clientHeight || 420;
+
+        // Escena Hora Azul Atlántica
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x070d1a);
+        scene.fog = new THREE.FogExp2(0x070d1a, 0.032);
+        sceneRef.current = scene;
+
+        // Cámara arquitectónica
+        const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 120);
+        camera.position.set(11.5, 5.2, 13.5);
+
+        // Renderizador WebGL
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.innerHTML = '';
+        container.appendChild(renderer.domElement);
+
+        // Controles de órbita
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI / 2 - 0.04;
+        controls.minDistance = 5;
+        controls.maxDistance = 30;
+        controls.target.set(0.5, 1.0, 0);
+
+        // Iluminación de hora azul + luces cálidas
+        const hemiLight = new THREE.HemisphereLight(0x5b82b8, 0x1e2430, 0.95);
+        scene.add(hemiLight);
+
+        const moonLight = new THREE.DirectionalLight(0x9bc2f0, 0.9);
+        moonLight.position.set(-10, 14, -8);
+        moonLight.castShadow = true;
+        scene.add(moonLight);
+
+        const canopyLight = new THREE.PointLight(0xd4a95a, 34, 24, 1.4);
+        canopyLight.position.set(-1.8, 3.85, 0);
+        scene.add(canopyLight);
+        canopyLightRef.current = canopyLight;
+
+        const pavilionLight = new THREE.PointLight(0xf59e0b, 38, 16, 1.3);
+        pavilionLight.position.set(7.6, 2.3, 0);
+        scene.add(pavilionLight);
+        pavilionLightRef.current = pavilionLight;
+
+        // Suelo de piedra húmeda oscura
+        const floorGeo = new THREE.PlaneGeometry(60, 40);
+        const floorMat = new THREE.MeshStandardMaterial({
+          color: 0x121824,
+          roughness: 0.24,
+          metalness: 0.45
+        });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Marquesina voladiza minimalista (hormigón blanco + bronce cepillado)
+        const roof = new THREE.Mesh(
+          new THREE.BoxGeometry(19.5, 0.45, 7.6),
+          new THREE.MeshStandardMaterial({
+            color: 0xe6e4de,
+            roughness: 0.65,
+            metalness: 0.08
+          })
+        );
+        roof.position.set(0.2, 4.35, 0);
+        roof.castShadow = true;
+        roof.receiveShadow = true;
+        scene.add(roof);
+
+        const bronzeMat = new THREE.MeshStandardMaterial({
+          color: 0xc5a059,
+          metalness: 0.85,
+          roughness: 0.28
+        });
+
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(19.56, 0.1, 7.66), bronzeMat);
+        trim.position.set(0.2, 4.1, 0);
+        scene.add(trim);
+
+        // Columnas estructurales de bronce
+        const colGeo = new THREE.BoxGeometry(0.45, 4.1, 0.45);
+        [
+          [-8.8, 2.05, -2.9],
+          [-2.6, 2.05, -2.9],
+          [3.6, 2.05, -2.9]
+        ].forEach(([x, y, z]) => {
+          const col = new THREE.Mesh(colGeo, bronzeMat);
+          col.position.set(x, y, z);
+          col.castShadow = true;
+          scene.add(col);
+        });
+
+        // Pabellón de cristal ámbar (Boutique Espresso Bar)
+        const pavilion = new THREE.Mesh(
+          new THREE.BoxGeometry(5.2, 4.05, 6.2),
+          new THREE.MeshStandardMaterial({
+            color: 0xf59e0b,
+            emissive: 0xd97706,
+            emissiveIntensity: 0.35,
+            transparent: true,
+            opacity: 0.28,
+            roughness: 0.15,
+            metalness: 0.4
+          })
+        );
+        pavilion.position.set(7.2, 2.025, 0);
+        scene.add(pavilion);
+
+        // 4 Bahías de carga (tótems + delimitadores + slots de vehículo)
+        const bayPositionsX = [-7.2, -3.9, -0.6, 2.7];
+        const placeholderColors = {
+          'BAHIA-01': 0x6b7280,
+          'BAHIA-02': 0xebe9e4,
+          'BAHIA-03': 0x3b82f6,
+          'BAHIA-04': 0x4b5563
+        };
+
+        bayPositionsX.forEach((posX, index) => {
+          const bay = bays[index];
+          if (!bay) return;
+
+          const lineMat = new THREE.MeshBasicMaterial({
+            color: bay.status === 'charging' ? 0xc5a059 : 0x334155
+          });
+          const leftLine = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.015, 5.2), lineMat);
+          leftLine.position.set(posX - 1.3, 0.01, 0);
+          scene.add(leftLine);
+
+          const rightLine = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.015, 5.2), lineMat);
+          rightLine.position.set(posX + 1.3, 0.01, 0);
+          scene.add(rightLine);
+
+          const totem = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.95, 0.42), bronzeMat);
+          totem.position.set(posX, 0.975, -2.9);
+          totem.castShadow = true;
+          scene.add(totem);
+
+          const ledMat = new THREE.MeshBasicMaterial({
+            color: bay.status === 'charging' ? 0xf7e7ce : 0x10b981
+          });
+          const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.55, 0.04), ledMat);
+          ledStrip.position.set(posX, 1.0, -2.68);
+          scene.add(ledStrip);
+
+          const carSlot = new THREE.Group();
+          carSlot.position.set(posX, 0, 0.15);
+          scene.add(carSlot);
+          slotsRef.current[bay.id] = carSlot;
+
+          if (bay.status === 'charging') {
+            carSlot.add(buildPlaceholderEV(THREE, placeholderColors[bay.id] || 0x64748b));
+          }
+        });
+
+        handleResize = () => {
+          if (!containerRef.current || !renderer) return;
+          const w = containerRef.current.clientWidth;
+          const h = containerRef.current.clientHeight;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        };
+        window.addEventListener('resize', handleResize);
+
+        const animate = () => {
+          animationId = requestAnimationFrame(animate);
+          controls.update();
+          renderer.render(scene, camera);
+        };
+        animate();
+
+        if (mounted) setStatus3D('ready');
+      } catch (err) {
+        if (mounted) {
+          setStatus3D('error');
+          setErrorMsg('No se pudo inicializar el motor 3D WebGL en este navegador.');
+        }
+      }
+    }
+
+    initScene();
+
+    return () => {
+      mounted = false;
+      if (animationId) cancelAnimationFrame(animationId);
+      if (handleResize) window.removeEventListener('resize', handleResize);
+      if (controls) controls.dispose();
+      if (renderer) renderer.dispose();
+    };
+  }, []);
+
+  // Sincronizar iluminación ambiental de la marquesina y calidez del pabellón
+  useEffect(() => {
+    if (canopyLightRef.current) {
+      if (canopyLighting === 'amber') {
+        canopyLightRef.current.color.setHex(0xd4a95a);
+        canopyLightRef.current.intensity = 34;
+      } else if (canopyLighting === 'architectural') {
+        canopyLightRef.current.color.setHex(0xffffff);
+        canopyLightRef.current.intensity = 38;
+      } else {
+        canopyLightRef.current.color.setHex(0x10b981);
+        canopyLightRef.current.intensity = 22;
+      }
+    }
+    if (pavilionLightRef.current) {
+      pavilionLightRef.current.intensity = (pavilionWarmth / 100) * 44;
+    }
+  }, [canopyLighting, pavilionWarmth]);
+
+  // Cargar / reemplazar modelos .glb subidos por el usuario y aplicar escala/rotación
+  useEffect(() => {
+    if (status3D !== 'ready' || !loaderRef.current || !threeRef.current) return;
+    const THREE = threeRef.current;
+    const loader = loaderRef.current;
+
+    bays.forEach((bay) => {
+      const slot = slotsRef.current[bay.id];
+      if (!slot) return;
+
+      const custom = customModels[bay.id];
+      const currentUrl = slot.userData.loadedUrl || null;
+      const targetUrl = custom ? custom.url : null;
+
+      // Actualizar rotación y multiplicador de escala si ya está cargado
+      if (currentUrl === targetUrl && custom) {
+        slot.rotation.y = ((custom.rotationDeg || 0) * Math.PI) / 180;
+        const mult = custom.scaleMult || 1;
+        slot.scale.setScalar(mult);
+        return;
+      }
+
+      if (currentUrl === targetUrl) return;
+
+      // Limpiar slot actual
+      while (slot.children.length > 0) {
+        slot.remove(slot.children[0]);
+      }
+      slot.rotation.y = 0;
+      slot.scale.setScalar(1);
+
+      if (targetUrl) {
+        setLoadingBay(bay.id);
+        loader.load(
+          targetUrl,
+          (gltf) => {
+            const model = gltf.scene;
+            model.traverse((node) => {
+              if (node.isMesh) {
+                node.castShadow = true;
+                node.receiveShadow = true;
+              }
+            });
+
+            // Auto-escalado para caber limpiamente en la plaza (~4.35 m)
+            const box = new THREE.Box3().setFromObject(model);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+            const baseScale = 4.35 / maxDim;
+            model.scale.setScalar(baseScale);
+
+            // Centrar X/Z y apoyar ruedas exactamente sobre Y = 0
+            const scaledBox = new THREE.Box3().setFromObject(model);
+            const center = new THREE.Vector3();
+            scaledBox.getCenter(center);
+            model.position.x -= center.x;
+            model.position.z -= center.z;
+            model.position.y -= scaledBox.min.y;
+
+            slot.add(model);
+            slot.rotation.y = ((custom.rotationDeg || 0) * Math.PI) / 180;
+            slot.scale.setScalar(custom.scaleMult || 1);
+            slot.userData.loadedUrl = targetUrl;
+            setLoadingBay((prev) => (prev === bay.id ? null : prev));
+          },
+          undefined,
+          () => {
+            slot.userData.loadedUrl = null;
+            setLoadingBay((prev) => (prev === bay.id ? null : prev));
+          }
+        );
+      } else {
+        const defaultColors = {
+          'BAHIA-01': 0x6b7280,
+          'BAHIA-02': 0xebe9e4,
+          'BAHIA-03': 0x3b82f6,
+          'BAHIA-04': 0x4b5563
+        };
+        if (bay.status === 'charging') {
+          slot.add(buildPlaceholderEV(THREE, defaultColors[bay.id] || 0x64748b));
+        }
+        slot.userData.loadedUrl = null;
+      }
+    });
+  }, [customModels, status3D, bays]);
+
+  return (
+    <section className="rounded-3xl bg-[#0F1522]/95 border border-[#C5A059]/30 overflow-hidden shadow-2xl">
+      <div className="px-6 py-4 border-b border-white/[0.07] bg-gradient-to-r from-[#141C2B] via-[#101624] to-[#1D1610] flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-[#C5A059] font-medium">
+            <Box className="w-4 h-4" />
+            <span>VISOR 3D INTERACTIVO · MODELOS LOCALES .GLB / .GLTF</span>
+          </div>
+          <h3 className="text-base sm:text-lg font-medium text-white mt-0.5">
+            Escena Arquitectónica 3D · Bahías 01–04
+          </h3>
+        </div>
+        <div className="text-xs text-slate-400 flex items-center gap-2">
+          <span>Arrastra para rotar · Rueda para zoom</span>
+          {loadingBay && (
+            <span className="px-2.5 py-1 rounded-full bg-[#C5A059]/20 text-[#F7E7CE] font-mono text-[11px]">
+              Cargando {loadingBay}...
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Lienzo WebGL Three.js */}
+      <div className="relative w-full h-[360px] sm:h-[430px] bg-[#070D1A]">
+        <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+        {status3D === 'loading' && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#070D1A]/85 text-xs text-[#F7E7CE] gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#C5A059] animate-ping" />
+            <span>Inicializando escena 3D de La Coruña...</span>
+          </div>
+        )}
+        {status3D === 'error' && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#070D1A]/90 text-xs text-rose-300 px-4 text-center">
+            {errorMsg}
+          </div>
+        )}
+      </div>
+
+      {/* Controles de carga de archivos .glb por cada una de las 4 bahías */}
+      <div className="p-4 sm:p-5 bg-[#0B101B] border-t border-white/[0.07] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {bays.map((bay) => {
+          const modelInfo = customModels[bay.id];
+          return (
+            <div
+              key={bay.id}
+              className="p-3.5 rounded-2xl bg-[#0F1522] border border-white/[0.07] flex flex-col justify-between gap-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs font-semibold text-[#F7E7CE]">
+                  BAHÍA {bay.number}
+                </span>
+                <span className="text-[10px] text-slate-400 truncate max-w-[140px]">
+                  {modelInfo ? modelInfo.name : 'Silueta EV por defecto'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-[#C5A059] hover:bg-[#d3af68] text-[#070B14] transition cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Cargar .glb</span>
+                  <input
+                    type="file"
+                    accept=".glb,.gltf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) onUploadGlb(bay.id, file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                {modelInfo && (
+                  <button
+                    onClick={() => onResetGlb(bay.id)}
+                    title="Restablecer modelo"
+                    className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 border border-white/10 transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Ajuste fino de escala y rotación cuando el usuario carga un .glb */}
+              {modelInfo && (
+                <div className="pt-2 border-t border-white/[0.06] space-y-2 text-[10px] text-slate-400">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Rotación Y ({modelInfo.rotationDeg}°)</span>
+                    <input
+                      type="range"
+                      min="-180"
+                      max="180"
+                      step="15"
+                      value={modelInfo.rotationDeg}
+                      onChange={(e) =>
+                        onUpdateTransform(bay.id, { rotationDeg: Number(e.target.value) })
+                      }
+                      className="w-24 accent-[#C5A059] cursor-pointer"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Escala ({formatES(modelInfo.scaleMult, 2)}x)</span>
+                    <input
+                      type="range"
+                      min="0.6"
+                      max="1.5"
+                      step="0.05"
+                      value={modelInfo.scaleMult}
+                      onChange={(e) =>
+                        onUpdateTransform(bay.id, { scaleMult: Number(e.target.value) })
+                      }
+                      className="w-24 accent-[#C5A059] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export default function App() {
+  const [bays, setBays] = useState(INITIAL_BAYS);
+  const [selectedBayId, setSelectedBayId] = useState('BAHIA-01');
+  const [activeTab, setActiveTab] = useState('overview');
+  const [liveSim, setLiveSim] = useState(true);
+  const [canopyLighting, setCanopyLighting] = useState('amber');
+  const [pavilionWarmth, setPavilionWarmth] = useState(82);
+  const [tariffRate, setTariffRate] = useState(0.55);
+  const [orders, setOrders] = useState(INITIAL_ESPRESSO_ORDERS);
+  const [vipBanner, setVipBanner] = useState(null);
+  const [clockStr, setClockStr] = useState('21:34:12');
+
+  // Estado del visor 3D y modelos .glb locales
+  const [show3DViewer, setShow3DViewer] = useState(true);
+  const [customModels, setCustomModels] = useState({});
+  const customModelsRef = useRef({});
+
+  useEffect(() => {
+    customModelsRef.current = customModels;
+  }, [customModels]);
+
+  // Limpiar URLs de objeto al desmontar
+  useEffect(() => {
+    return () => {
+      Object.values(customModelsRef.current).forEach((m) => {
+        if (m?.url) URL.revokeObjectURL(m.url);
+      });
+    };
+  }, []);
+
+  // Reloj en tiempo real (Hora peninsular española)
+  useEffect(() => {
+    const updateClock = () => {
+      try {
+        const now = new Date();
+        setClockStr(
+          now.toLocaleTimeString('es-ES', {
+            timeZone: 'Europe/Madrid',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          })
+        );
+      } catch {
+        setClockStr(new Date().toLocaleTimeString('es-ES'));
+      }
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Simulación de telemetría en vivo
+  useEffect(() => {
+    if (!liveSim) return;
+    const interval = setInterval(() => {
+      setBays((prev) =>
+        prev.map((bay) => {
+          if (bay.status !== 'charging') return bay;
+          const jitter = (Math.random() - 0.48) * 3.4;
+          const nextPower = Math.max(45, Math.min(bay.maxKw, bay.powerKw + jitter));
+          const socIncrement = nextPower / 3200;
+          const nextSoc = Math.min(bay.targetSoc, bay.soc + socIncrement);
+          const nextKwh = bay.kwhDelivered + nextPower / 1800;
+          return {
+            ...bay,
+            powerKw: nextPower,
+            soc: nextSoc,
+            kwhDelivered: nextKwh
+          };
+        })
+      );
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [liveSim]);
+
+  const handleUploadGlb = (bayId, file) => {
+    const objectUrl = URL.createObjectURL(file);
+    setCustomModels((prev) => {
+      if (prev[bayId]?.url) URL.revokeObjectURL(prev[bayId].url);
+      return {
+        ...prev,
+        [bayId]: {
+          url: objectUrl,
+          name: file.name,
+          rotationDeg: 0,
+          scaleMult: 1
+        }
+      };
+    });
+    setVipBanner(`Modelo 3D "${file.name}" cargado en ${bayId.replace('BAHIA-', 'Bahía ')}`);
+    setTimeout(() => setVipBanner(null), 4000);
+  };
+
+  const handleResetGlb = (bayId) => {
+    setCustomModels((prev) => {
+      const next = { ...prev };
+      if (next[bayId]?.url) URL.revokeObjectURL(next[bayId].url);
+      delete next[bayId];
+      return next;
+    });
+  };
+
+  const handleUpdateTransform = (bayId, patch) => {
+    setCustomModels((prev) => {
+      if (!prev[bayId]) return prev;
+      return {
+        ...prev,
+        [bayId]: { ...prev[bayId], ...patch }
+      };
+    });
+  };
+
+  const handleSendCourtesy = (bayLabel) => {
+    const newOrder = {
+      id: `ORD-${Math.floor(405 + Math.random() * 500)}`,
+      bay: bayLabel,
+      guest: `Cortesía VIP · ${bayLabel}`,
+      item: 'Espresso de Especialidad + Agua Atlántica',
+      status: 'preparando',
+      eta: '2 min'
+    };
+    setOrders((prev) => [newOrder, ...prev]);
+    setVipBanner(`Cortesía Espresso enviada a ${bayLabel}`);
+    setTimeout(() => setVipBanner(null), 3500);
+  };
+
+  const advanceOrderStatus = (id) => {
+    setOrders((prev) =>
+      prev.map((o) => {
+        if (o.id !== id) return o;
+        if (o.status === 'preparando') return { ...o, status: 'listo', eta: 'Listo en barra' };
+        if (o.status === 'listo') return { ...o, status: 'entregado', eta: 'Entregado' };
+        return o;
+      })
+    );
+  };
+
+  const selectedBay = useMemo(
+    () => bays.find((b) => b.id === selectedBayId) || bays[0],
+    [bays, selectedBayId]
+  );
+
+  const totalPowerKw = useMemo(
+    () => bays.reduce((acc, b) => acc + (b.status === 'charging' ? b.powerKw : 0), 0),
+    [bays]
+  );
+
+  const activeBaysCount = useMemo(
+    () => bays.filter((b) => b.status === 'charging').length,
+    [bays]
+  );
+
+  const totalEnergyTodayKwh = useMemo(
+    () => 1482.4 + bays.reduce((acc, b) => acc + b.kwhDelivered, 0),
+    [bays]
+  );
+
+  const canopyAccent =
+    canopyLighting === 'amber'
+      ? 'from-[#C5A059]/30 via-[#F59E0B]/10 to-transparent border-[#C5A059]/35'
+      : canopyLighting === 'architectural'
+      ? 'from-white/25 via-slate-200/10 to-transparent border-white/30'
+      : 'from-emerald-400/25 via-teal-500/10 to-transparent border-emerald-400/35';
+
+  return (
+    <div className="min-h-screen bg-[#070B14] text-slate-100 font-sans selection:bg-[#C5A059]/30 selection:text-[#F7E7CE]">
+      {/* Fondo atmosférico Hora Azul Gallega */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
+        <div className="absolute -top-40 left-1/4 w-[620px] h-[360px] rounded-full bg-[#16345C]/30 blur-[120px]" />
+        <div className="absolute top-1/3 right-0 w-[440px] h-[440px] rounded-full bg-[#F59E0B]/10 blur-[130px]" />
+      </div>
+
+      {/* Banner de notificación VIP / Carga 3D */}
+      {vipBanner && (
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#141C2B]/95 border border-[#C5A059]/60 shadow-2xl text-xs text-[#F7E7CE] backdrop-blur-md">
+          <Sparkles className="w-4 h-4 text-[#C5A059]" />
+          <span>{vipBanner}</span>
+        </div>
+      )}
+
+      {/* CABECERA ARQUITECTÓNICA */}
+      <header className="relative z-10 border-b border-white/[0.07] bg-[#090E1A]/80 backdrop-blur-xl">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col gap-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="px-3.5 py-2 rounded-2xl bg-gradient-to-br from-[#1B2333] to-[#0D1320] border border-[#C5A059]/40 shadow-[0_0_25px_rgba(197,160,89,0.18)]">
+                <span className="tracking-[0.28em] text-base sm:text-lg font-light text-[#F7E7CE]">
+                  DOMINGUES
+                </span>
+              </div>
+              <div>
+                <div className="flex items-center gap-2 text-xs text-[#C5A059]">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="font-medium tracking-wide">EN LÍNEA · HORA AZUL</span>
+                  <span className="text-slate-600">•</span>
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span className="text-slate-300">La Coruña, Galicia (ES)</span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-slate-500" /> {clockStr} CET
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Wind className="w-3 h-3 text-sky-400" /> Brisa Atlántica 26 km/h
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Thermometer className="w-3 h-3 text-slate-400" /> 16 °C
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Droplets className="w-3 h-3 text-sky-300" /> Pavimento húmedo
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            {/* Navegación principal + Simulación */}
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { id: 'overview', label: 'Vista General', icon: Gauge },
+                { id: 'lounge', label: 'Pabellón Espresso', icon: Coffee },
+                { id: 'energy', label: 'Energía Atlántica', icon: Wind }
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
+                      active
+                        ? 'bg-[#C5A059] text-[#070B14] font-semibold shadow-lg shadow-[#C5A059]/20'
+                        : 'bg-[#0F1522] text-slate-300 border border-white/[0.07] hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                onClick={() => setLiveSim((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                  liveSim
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                    : 'bg-[#0F1522] text-slate-400 border-white/[0.07]'
+                }`}
+              >
+                {liveSim ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                <span>{liveSim ? 'En Vivo' : 'Pausado'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Control de Visor 3D e Iluminación Ambiental de la Marquesina */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.05]">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setShow3DViewer((v) => !v)}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                  show3DViewer
+                    ? 'bg-[#C5A059]/20 text-[#F7E7CE] border-[#C5A059]/50'
+                    : 'bg-[#0F1522] text-slate-300 border-white/[0.07] hover:bg-white/[0.05]'
+                }`}
+              >
+                <Box className="w-3.5 h-3.5 text-[#C5A059]" />
+                <span>{show3DViewer ? 'Ocultar Visor 3D' : 'Mostrar Visor 3D'}</span>
+              </button>
+
+              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#0F1522] border border-white/[0.07] text-xs">
+                <Lightbulb className="w-3.5 h-3.5 text-[#C5A059]" />
+                <span className="text-slate-400">Marquesina:</span>
+                <div className="flex items-center gap-1">
+                  {[
+                    { id: 'amber', label: 'Ámbar Nocturno' },
+                    { id: 'architectural', label: 'Blanco Arquitectónico' },
+                    { id: 'eco', label: 'Modo Eco' }
+                  ].map((mode) => (
+                    <button
+                      key={mode.id}
+                      onClick={() => setCanopyLighting(mode.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+                        canopyLighting === mode.id
+                          ? 'bg-[#C5A059] text-[#070B14] font-semibold'
+                          : 'text-slate-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-[11px] text-slate-400 font-mono">
+              CAPACIDAD HUB: <span className="text-[#F7E7CE]">1.400 kW</span> · 4 BAHÍAS ULTRARRÁPIDAS
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* CONTENIDO PRINCIPAL */}
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* KPIs PRINCIPALES */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>Potencia Activa Total</span>
+              <Zap className="w-4 h-4 text-[#C5A059]" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-semibold text-white font-mono">
+                {formatES(totalPowerKw, 1)}
+              </span>
+              <span className="text-xs text-slate-400">kW / 1.400 kW</span>
+            </div>
+            <div className="mt-3 h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#C5A059] to-[#F7E7CE] transition-all duration-700"
+                style={{ width: `${Math.min(100, (totalPowerKw / 1400) * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>Bahías en Carga</span>
+              <BatteryCharging className="w-4 h-4 text-emerald-400" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-semibold text-white font-mono">
+                {activeBaysCount} / {bays.length}
+              </span>
+              <span className="text-xs text-emerald-400">1 plaza libre</span>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-400">
+              Tótems de bronce cepillado CCS2 · Refrigeración líquida
+            </p>
+          </div>
+
+          <div className="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>Origen Eólico Atlántico</span>
+              <Wind className="w-4 h-4 text-sky-400" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-semibold text-white font-mono">94,2%</span>
+              <span className="text-xs text-sky-400">Certificado 100% Renovable</span>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-400">
+              Parque eólico costero + BESS 1,2 MWh
+            </p>
+          </div>
+
+          <div className="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>Facturación Estimada Hoy</span>
+              <Euro className="w-4 h-4 text-amber-400" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-semibold text-white font-mono">
+                {formatES(totalEnergyTodayKwh * tariffRate, 2)} €
+              </span>
+              <span className="text-xs text-slate-400">({formatES(tariffRate, 2)} €/kWh)</span>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-400">
+              {formatES(totalEnergyTodayKwh, 1)} kWh suministrados hoy
+            </p>
+          </div>
+        </section>
+
+        {/* ================= VISTA 1: VISTA GENERAL ================= */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            {/* VISOR 3D INTERACTIVO (.GLB) */}
+            {show3DViewer && (
+              <Hub3DViewer
+                bays={bays}
+                canopyLighting={canopyLighting}
+                pavilionWarmth={pavilionWarmth}
+                customModels={customModels}
+                onUploadGlb={handleUploadGlb}
+                onResetGlb={handleResetGlb}
+                onUpdateTransform={handleUpdateTransform}
+              />
+            )}
+
+            {/* VISTA ARQUITECTÓNICA DE LAS 4 BAHÍAS + PABELLÓN */}
+            <section
+              className={`rounded-3xl p-5 sm:p-6 bg-gradient-to-b ${canopyAccent} border bg-[#0F1522]/90`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+                <div>
+                  <span className="text-[11px] uppercase tracking-[0.22em] text-[#C5A059]">
+                    Marquesina Voladiza · Planta de Carga
+                  </span>
+                  <h2 className="text-lg font-medium text-white">
+                    Estado en Tiempo Real de las Bahías 01–04
+                  </h2>
+                </div>
+                <span className="text-xs text-slate-400">
+                  Haz clic en una bahía para inspeccionar su curva de carga
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {bays.map((bay) => {
+                  const isSelected = bay.id === selectedBayId;
+                  const isCharging = bay.status === 'charging';
+                  return (
+                    <button
+                      key={bay.id}
+                      onClick={() => setSelectedBayId(bay.id)}
+                      className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#161F33] border-[#C5A059] shadow-[0_0_24px_rgba(197,160,89,0.2)]'
+                          : 'bg-[#0B101C]/90 border-white/[0.07] hover:border-white/20'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-semibold text-[#F7E7CE]">
+                          BAHÍA {bay.number}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                            isCharging
+                              ? 'bg-[#C5A059]/20 text-[#F7E7CE]'
+                              : 'bg-emerald-500/15 text-emerald-300'
+                          }`}
+                        >
+                          {isCharging ? 'Cargando' : 'Disponible'}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-2">
+                        <Car
+                          className={`w-4 h-4 ${
+                            isCharging ? 'text-[#C5A059]' : 'text-slate-500'
+                          }`}
+                        />
+                        <div className="truncate">
+                          <div className="text-sm font-medium text-white truncate">
+                            {bay.vehicle}
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {bay.colorLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isCharging ? (
+                        <div className="mt-4 space-y-2">
+                          <div className="flex justify-between text-xs font-mono">
+                            <span className="text-[#C5A059]">{formatES(bay.powerKw, 1)} kW</span>
+                            <span className="text-slate-200">{formatES(bay.soc, 0)}% SoC</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#C5A059] to-amber-300 transition-all duration-700"
+                              style={{ width: `${bay.soc}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[10px] text-slate-400">
+                            <span>{bay.architecture}</span>
+                            <span>~{bay.timeRemainingMin} min restantes</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-4 pt-3 border-t border-white/[0.06] text-[11px] text-emerald-300/90">
+                          Lista para carga ultrarrápida hasta 350 kW
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* TELEMETRÍA DETALLADA + CURVA DE CARGA */}
+            <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs text-[#C5A059]">
+                      <Activity className="w-4 h-4" />
+                      <span>CURVA DE POTENCIA · BAHÍA {selectedBay.number}</span>
+                    </div>
+                    <h3 className="text-base font-medium text-white mt-0.5">
+                      {selectedBay.vehicle} ({selectedBay.architecture})
+                    </h3>
+                  </div>
+                  <div className="text-right font-mono">
+                    <div className="text-lg font-semibold text-[#F7E7CE]">
+                      {formatES(selectedBay.powerKw, 1)} kW
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {formatES(selectedBay.kwhDelivered, 1)} kWh entregados
+                    </div>
+                  </div>
+                </div>
+
+                <div className="h-[240px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={CHARGING_CURVE_TEMPLATES[selectedBay.id]}>
+                      <defs>
+                        <linearGradient id="bronzeGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#C5A059" stopOpacity={0.55} />
+                          <stop offset="95%" stopColor="#C5A059" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                      <XAxis dataKey="soc" stroke="#94a3b8" fontSize={11} />
+                      <YAxis stroke="#94a3b8" fontSize={11} unit=" kW" />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0B101C',
+                          border: '1px solid rgba(197,160,89,0.4)',
+                          borderRadius: '12px',
+                          fontSize: '12px'
+                        }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="kw"
+                        stroke="#C5A059"
+                        strokeWidth={2.5}
+                        fill="url(#bronzeGrad)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* TARJETA RÁPIDA DE HOSPITALIDAD VIP */}
+              <div className="p-6 rounded-3xl bg-gradient-to-b from-[#1E160D] to-[#0F1522] border border-amber-500/25 flex flex-col justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 text-xs text-amber-400 font-medium">
+                    <Coffee className="w-4 h-4" />
+                    <span>BOUTIQUE ESPRESSO BAR</span>
+                  </div>
+                  <h3 className="text-base font-medium text-white mt-1">
+                    Atención VIP a Pie de Plaza
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Envía un espresso de cortesía directamente al vehículo mientras completa la
+                    carga ultrarrápida.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {['Bahía 01', 'Bahía 02', 'Bahía 03', 'Bahía 04'].map((label) => (
+                    <button
+                      key={label}
+                      onClick={() => handleSendCourtesy(label)}
+                      className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs font-medium transition cursor-pointer"
+                    >
+                      <Gift className="w-3.5 h-3.5" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="pt-3 border-t border-white/[0.07] space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-400">Calidez Ámbar del Pabellón</span>
+                    <span className="font-mono text-amber-300">{pavilionWarmth}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="20"
+                    max="100"
+                    value={pavilionWarmth}
+                    onChange={(e) => setPavilionWarmth(Number(e.target.value))}
+                    className="w-full accent-amber-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ================= VISTA 2: PABELLÓN ESPRESSO ================= */}
+        {activeTab === 'lounge' && (
+          <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-amber-500/25 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs text-amber-400 font-medium">
+                    PABELLÓN DE CRISTAL · COLA DE BARISTA
+                  </span>
+                  <h2 className="text-lg font-medium text-white">Pedidos Activos en Barra</h2>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 text-xs font-mono">
+                  {orders.length} pedidos
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {orders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="p-4 rounded-2xl bg-[#0B101C] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="font-mono text-[#C5A059] font-semibold">{order.bay}</span>
+                        <span className="text-slate-600">•</span>
+                        <span className="text-slate-300">{order.guest}</span>
+                      </div>
+                      <p className="text-sm text-white mt-1">{order.item}</p>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs text-slate-400">{order.eta}</span>
+                      <button
+                        onClick={() => advanceOrderStatus(order.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
+                          order.status === 'entregado'
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                            : order.status === 'listo'
+                            ? 'bg-amber-500 text-[#070B14] font-semibold'
+                            : 'bg-white/[0.07] hover:bg-white/[0.12] text-slate-200'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span className="capitalize">{order.status}</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-6 rounded-3xl bg-gradient-to-b from-[#23180D] to-[#0F1522] border border-amber-500/30 space-y-5">
+              <div>
+                <h3 className="text-base font-medium text-white">Ambiente del Pabellón</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Controla la luminosidad cálida que irradia la fachada acristalada frente al
+                  Atlántico.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-300">Intensidad Ámbar (2.700 K)</span>
+                  <span className="font-mono text-amber-300">{pavilionWarmth}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="20"
+                  max="100"
+                  value={pavilionWarmth}
+                  onChange={(e) => setPavilionWarmth(Number(e.target.value))}
+                  className="w-full accent-amber-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-white/[0.08] space-y-2">
+                <span className="text-xs text-slate-300 block">Cortesía rápida por bahía</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {['Bahía 01', 'Bahía 02', 'Bahía 03', 'Bahía 04'].map((label) => (
+                    <button
+                      key={label}
+                      onClick={() => handleSendCourtesy(label)}
+                      className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs transition cursor-pointer"
+                    >
+                      + {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* ================= VISTA 3: ENERGÍA ATLÁNTICA ================= */}
+        {activeTab === 'energy' && (
+          <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <span className="text-xs text-sky-400 font-medium">
+                    MIX RENOVABLE · GALICIA
+                  </span>
+                  <h2 className="text-lg font-medium text-white">
+                    Suministro Eólico, Batería BESS y Red (kW)
+                  </h2>
+                </div>
+                <TrendingUp className="w-5 h-5 text-sky-400" />
+              </div>
+
+              <div className="h-[260px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={ENERGY_MIX_DATA}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="hora" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} unit=" kW" />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0B101C',
+                        border: '1px solid rgba(56,189,248,0.35)',
+                        borderRadius: '12px',
+                        fontSize: '12px'
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="eolica"
+                      stackId="1"
+                      stroke="#38bdf8"
+                      fill="#38bdf8"
+                      fillOpacity={0.35}
+                      name="Eólica Atlántica"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="bateria"
+                      stackId="1"
+                      stroke="#C5A059"
+                      fill="#C5A059"
+                      fillOpacity={0.35}
+                      name="Batería BESS"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="red"
+                      stackId="1"
+                      stroke="#64748b"
+                      fill="#64748b"
+                      fillOpacity={0.25}
+                      name="Apoyo Red"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07] space-y-5">
+              <div className="flex items-center gap-2 text-xs text-[#C5A059] font-medium">
+                <Sliders className="w-4 h-4" />
+                <span>GESTIÓN DE TARIFA DINÁMICA</span>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-300">Tarifa Ultrarrápida DC</span>
+                  <span className="font-mono text-[#F7E7CE] font-semibold">
+                    {formatES(tariffRate, 2)} €/kWh
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0.39"
+                  max="0.79"
+                  step="0.01"
+                  value={tariffRate}
+                  onChange={(e) => setTariffRate(Number(e.target.value))}
+                  className="w-full accent-[#C5A059] cursor-pointer"
+                />
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#0B101C] border border-white/[0.06] space-y-2 text-xs">
+                <div className="flex items-center gap-2 text-emerald-400 font-medium">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Estabilidad de Red Óptima</span>
+                </div>
+                <p className="text-slate-400 leading-relaxed">
+                  El banco de baterías estacionarias absorbe los picos de demanda simultánea en las
+                  4 bahías sin penalización de potencia contratada.
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
