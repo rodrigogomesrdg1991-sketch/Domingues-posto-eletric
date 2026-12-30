@@ -23,7 +23,10 @@ import {
   TrendingUp,
   ShieldCheck,
   Euro,
-  Sliders
+  Sliders,
+  Aperture,
+  Mountain,
+  Layers
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -187,7 +190,279 @@ const formatES = (num, decimals = 1) =>
     maximumFractionDigits: decimals
   });
 
-// --- COMPONENTE: VISOR 3D ARQUITECTÓNICO PARA MODELOS .GLB ---
+// --- UTILIDADES PROCEDURALES: RUIDO FRACTAL (fBm) Y TEXTURAS PBR ---
+const hash2D = (x, y) => {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+};
+
+const valueNoise2D = (x, y) => {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash2D(ix, iy);
+  const b = hash2D(ix + 1, iy);
+  const c = hash2D(ix, iy + 1);
+  const d = hash2D(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+};
+
+const fbm2D = (x, y, octaves = 5) => {
+  let value = 0;
+  let amp = 0.5;
+  let freq = 1.0;
+  for (let i = 0; i < octaves; i++) {
+    value += amp * valueNoise2D(x * freq, y * freq);
+    freq *= 2.04;
+    amp *= 0.5;
+  }
+  return value;
+};
+
+// Genera mapa de entorno equirectangular de Hora Azul Atlántica para reflejos PBR (PMREM)
+const createBlueHourEnvTexture = (THREE) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  // Gradiente celeste crepuscular + horizonte atlántico + rebote cálido del pabellón
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 256);
+  skyGrad.addColorStop(0.0, '#040a18');
+  skyGrad.addColorStop(0.28, '#0c2348');
+  skyGrad.addColorStop(0.46, '#1f4e87');
+  skyGrad.addColorStop(0.51, '#3d6b99');
+  skyGrad.addColorStop(0.55, '#162338');
+  skyGrad.addColorStop(1.0, '#060911');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Reflejo cálido de la boutique ámbar y tótems de bronce para especulares metálicos
+  const warmGlow = ctx.createRadialGradient(365, 134, 4, 365, 134, 88);
+  warmGlow.addColorStop(0, 'rgba(255, 185, 85, 0.95)');
+  warmGlow.addColorStop(0.45, 'rgba(217, 130, 38, 0.35)');
+  warmGlow.addColorStop(1, 'rgba(217, 130, 38, 0)');
+  ctx.fillStyle = warmGlow;
+  ctx.fillRect(0, 0, 512, 256);
+
+  const canopyGlow = ctx.createRadialGradient(210, 118, 6, 210, 118, 110);
+  canopyGlow.addColorStop(0, 'rgba(247, 231, 206, 0.55)');
+  canopyGlow.addColorStop(1, 'rgba(247, 231, 206, 0)');
+  ctx.fillStyle = canopyGlow;
+  ctx.fillRect(0, 0, 512, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+};
+
+// Genera mapas PBR (albedo, roughness con charcos húmedos y bump) para pavimento de piedra gallega
+const createWetStonePBRTextures = (THREE) => {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  const roughCanvas = document.createElement('canvas');
+  const bumpCanvas = document.createElement('canvas');
+  colorCanvas.width = roughCanvas.width = bumpCanvas.width = size;
+  colorCanvas.height = roughCanvas.height = bumpCanvas.height = size;
+
+  const cCtx = colorCanvas.getContext('2d');
+  const rCtx = roughCanvas.getContext('2d');
+  const bCtx = bumpCanvas.getContext('2d');
+
+  // Base de piedra granítica húmeda
+  cCtx.fillStyle = '#1b2230';
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#8a8a8a';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  const cols = 4;
+  const rows = 8;
+  const tileW = size / cols;
+  const tileH = size / rows;
+
+  for (let row = 0; row < rows; row++) {
+    const offset = (row % 2) * (tileW * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const x = col * tileW + offset;
+      const y = row * tileH;
+      const n = hash2D(col + 13.2, row + 7.7);
+      const shade = Math.floor(24 + n * 18);
+      cCtx.fillStyle = `rgb(${shade}, ${shade + 6}, ${shade + 16})`;
+      cCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+
+      const roughVal = Math.floor(110 + n * 75);
+      rCtx.fillStyle = `rgb(${roughVal}, ${roughVal}, ${roughVal})`;
+      rCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+
+      const bumpVal = Math.floor(125 + n * 35);
+      bCtx.fillStyle = `rgb(${bumpVal}, ${bumpVal}, ${bumpVal})`;
+      bCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+
+      // Juntas oscuras de losas
+      bCtx.strokeStyle = '#202020';
+      bCtx.lineWidth = 3;
+      bCtx.strokeRect(x, y, tileW, tileH);
+    }
+  }
+
+  // Charcos fractales con rugosidad casi espejo (reflejos húmedos nocturnos)
+  for (let i = 0; i < 16; i++) {
+    const px = hash2D(i * 3.1, 1.7) * size;
+    const py = hash2D(2.9, i * 4.3) * size;
+    const rad = 28 + hash2D(i * 1.9, i * 2.3) * 75;
+    const pGrad = rCtx.createRadialGradient(px, py, 4, px, py, rad);
+    pGrad.addColorStop(0, 'rgba(12, 12, 12, 0.92)');
+    pGrad.addColorStop(0.65, 'rgba(30, 30, 30, 0.72)');
+    pGrad.addColorStop(1, 'rgba(130, 130, 130, 0)');
+    rCtx.fillStyle = pGrad;
+    rCtx.beginPath();
+    rCtx.arc(px, py, rad, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  [map, roughnessMap, bumpMap].forEach((t) => {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(9, 6);
+  });
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, roughnessMap, bumpMap };
+};
+
+// Genera textura PBR de bronce cepillado (estrías metálicas finas)
+const createBrushedBronzeMaps = (THREE) => {
+  const size = 256;
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const ctx = roughCanvas.getContext('2d');
+  ctx.fillStyle = '#484848';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y++) {
+    const v = Math.floor(48 + hash2D(y * 0.7, 3.3) * 44);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(0, y, size, 1);
+  }
+  const tex = new THREE.CanvasTexture(roughCanvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  return tex;
+};
+
+// Genera textura retroiluminada "DOMINGUES" para el frontal de la marquesina
+const createBrandSignTexture = (THREE) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#10141e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.font = '300 72px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#f5b762';
+  ctx.shadowBlur = 24;
+  ctx.fillStyle = '#fff3dc';
+  ctx.fillText('D O M I N G U E S', canvas.width / 2, canvas.height / 2 + 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+};
+
+// Shader de Lente Anamórfica Cinematográfica (flares horizontales, aberración cromática, distorsión y 2.39:1)
+const AnamorphicLensShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uResolution: { value: null },
+    uEnabled: { value: 1.0 },
+    uIntensity: { value: 0.75 },
+    uLetterbox: { value: 1.0 },
+    uTime: { value: 0.0 }
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform vec2 uResolution;
+    uniform float uEnabled;
+    uniform float uIntensity;
+    uniform float uLetterbox;
+    uniform float uTime;
+    varying vec2 vUv;
+
+    float luma(vec3 c) {
+      return dot(c, vec3(0.299, 0.587, 0.114));
+    }
+
+    void main() {
+      if (uEnabled < 0.5) {
+        gl_FragColor = texture2D(tDiffuse, vUv);
+        return;
+      }
+
+      // 1. Distorsión óptica anamórfica sutil (barril horizontal)
+      vec2 centered = vUv - 0.5;
+      float distSq = dot(centered, centered);
+      vec2 distortedUv = vUv + centered * vec2(0.032, 0.014) * distSq * uIntensity;
+
+      // 2. Aberración cromática lateral anamórfica
+      float caShift = (0.0022 * uIntensity) * (0.35 + distSq * 2.4);
+      float r = texture2D(tDiffuse, clamp(distortedUv + vec2(caShift, 0.0), 0.001, 0.999)).r;
+      float g = texture2D(tDiffuse, clamp(distortedUv, 0.001, 0.999)).g;
+      float b = texture2D(tDiffuse, clamp(distortedUv - vec2(caShift, 0.0), 0.001, 0.999)).b;
+      vec3 color = vec3(r, g, b);
+
+      // 3. Flares horizontales anamórficos en altas luces (bronce cálido + cian atlántico)
+      vec3 streak = vec3(0.0);
+      vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+      for (int i = -10; i <= 10; i++) {
+        float fi = float(i);
+        vec2 sampleUv = clamp(distortedUv + vec2(fi * texel.x * 7.5, 0.0), 0.001, 0.999);
+        vec3 sCol = texture2D(tDiffuse, sampleUv).rgb;
+        float bright = max(0.0, luma(sCol) - 0.68);
+        float weight = exp(-abs(fi) * 0.24);
+        vec3 tint = mix(vec3(0.38, 0.70, 1.0), vec3(1.0, 0.76, 0.40), smoothstep(0.0, 0.4, sCol.r - sCol.b));
+        streak += sCol * bright * weight * tint;
+      }
+      color += streak * (0.28 * uIntensity);
+
+      // 4. Viñeta ovalada cinematográfica + grano fino de sensor
+      float vig = smoothstep(0.95, 0.28, length(centered * vec2(1.05, 1.35)));
+      color *= mix(1.0, 0.62 + 0.38 * vig, 0.85);
+
+      float grain = (fract(sin(dot(vUv * uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.018;
+      color += grain;
+
+      // 5. Máscara Cinemascope 2.39:1 opcional
+      if (uLetterbox > 0.5 && (vUv.y < 0.075 || vUv.y > 0.925)) {
+        color = vec3(0.015, 0.02, 0.035);
+      }
+
+      gl_FragColor = vec4(color, 1.0);
+    }
+  `
+};
+
+// --- COMPONENTE: VISOR 3D ARQUITECTÓNICO PBR + TERRENO FRACTAL + LENTE ANAMÓRFICA ---
 function Hub3DViewer({
   bays,
   canopyLighting,
@@ -204,37 +479,55 @@ function Hub3DViewer({
   const threeRef = useRef(null);
   const canopyLightRef = useRef(null);
   const pavilionLightRef = useRef(null);
+  const anamorphicPassRef = useRef(null);
   const [status3D, setStatus3D] = useState('loading');
   const [errorMsg, setErrorMsg] = useState('');
   const [loadingBay, setLoadingBay] = useState(null);
+  const [anamorphicEnabled, setAnamorphicEnabled] = useState(true);
+  const [anamorphicIntensity, setAnamorphicIntensity] = useState(0.8);
+  const [letterboxEnabled, setLetterboxEnabled] = useState(true);
 
-  // Construye una silueta estilizada de EV por defecto cuando no hay .glb cargado
+  // Construye una silueta estilizada de EV con materiales PBR (pintura clearcoat + cristal físico)
   const buildPlaceholderEV = (THREE, colorHex = 0x5c6675) => {
     const group = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({
+    const bodyMat = new THREE.MeshPhysicalMaterial({
       color: colorHex,
-      metalness: 0.72,
-      roughness: 0.24
+      metalness: 0.82,
+      roughness: 0.2,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.35
     });
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x0b1220,
-      metalness: 0.9,
-      roughness: 0.1
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x09111f,
+      metalness: 0.1,
+      roughness: 0.06,
+      transmission: 0.35,
+      ior: 1.5,
+      reflectivity: 0.95,
+      clearcoat: 1.0
     });
     const wheelMat = new THREE.MeshStandardMaterial({
-      color: 0x161920,
-      roughness: 0.85,
-      metalness: 0.2
+      color: 0x151820,
+      roughness: 0.78,
+      metalness: 0.25
+    });
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0xb8c0cc,
+      roughness: 0.22,
+      metalness: 0.92
     });
     const lightMat = new THREE.MeshStandardMaterial({
-      color: 0xf7e7ce,
-      emissive: 0xf7e7ce,
-      emissiveIntensity: 1.4
+      color: 0xfff4df,
+      emissive: 0xffe4b5,
+      emissiveIntensity: 3.2,
+      toneMapped: false
     });
     const tailMat = new THREE.MeshStandardMaterial({
-      color: 0xd94848,
-      emissive: 0xd94848,
-      emissiveIntensity: 1.2
+      color: 0xff3b3b,
+      emissive: 0xff2a2a,
+      emissiveIntensity: 2.6,
+      toneMapped: false
     });
 
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.56, 4.35), bodyMat);
@@ -250,6 +543,8 @@ function Hub3DViewer({
 
     const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 24);
     wheelGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.255, 16);
+    rimGeo.rotateZ(Math.PI / 2);
     const wheelPositions = [
       [-0.92, 0.34, 1.32],
       [0.92, 0.34, 1.32],
@@ -261,13 +556,17 @@ function Hub3DViewer({
       wheel.position.set(x, y, z);
       wheel.castShadow = true;
       group.add(wheel);
+
+      const rim = new THREE.Mesh(rimGeo, rimMat);
+      rim.position.set(x, y, z);
+      group.add(rim);
     });
 
-    const frontLight = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.06), lightMat);
+    const frontLight = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.065, 0.06), lightMat);
     frontLight.position.set(0, 0.64, 2.18);
     group.add(frontLight);
 
-    const rearLight = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.06), tailMat);
+    const rearLight = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.06, 0.06), tailMat);
     rearLight.position.set(0, 0.68, -2.18);
     group.add(rearLight);
 
@@ -275,20 +574,35 @@ function Hub3DViewer({
     return group;
   };
 
-  // Inicialización de Three.js + OrbitControls + GLTFLoader vía CDN ESM
+  // Inicialización de Three.js + PBR PMREM + Terreno Fractal + Postprocesado Anamórfico
   useEffect(() => {
     let mounted = true;
     let animationId;
     let renderer;
+    let composer;
     let controls;
+    let pmremGenerator;
     let handleResize;
+    const disposableTextures = [];
 
     async function initScene() {
       try {
-        const [THREE, { OrbitControls }, { GLTFLoader }] = await Promise.all([
+        const [
+          THREE,
+          { OrbitControls },
+          { GLTFLoader },
+          { EffectComposer },
+          { RenderPass },
+          { UnrealBloomPass },
+          { ShaderPass }
+        ] = await Promise.all([
           import('https://esm.sh/three@0.160.0'),
           import('https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js'),
-          import('https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js')
+          import('https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),
+          import('https://esm.sh/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js'),
+          import('https://esm.sh/three@0.160.0/examples/jsm/postprocessing/RenderPass.js'),
+          import('https://esm.sh/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js'),
+          import('https://esm.sh/three@0.160.0/examples/jsm/postprocessing/ShaderPass.js')
         ]);
 
         if (!mounted || !containerRef.current) return;
@@ -298,99 +612,253 @@ function Hub3DViewer({
 
         const container = containerRef.current;
         const width = container.clientWidth || 800;
-        const height = container.clientHeight || 420;
+        const height = container.clientHeight || 440;
 
         // Escena Hora Azul Atlántica
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x070d1a);
-        scene.fog = new THREE.FogExp2(0x070d1a, 0.032);
+        scene.background = new THREE.Color(0x060c1a);
+        scene.fog = new THREE.FogExp2(0x081326, 0.0155);
         sceneRef.current = scene;
 
-        // Cámara arquitectónica
-        const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 120);
-        camera.position.set(11.5, 5.2, 13.5);
+        // Cámara arquitectónica gran angular (24mm equivalente)
+        const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 220);
+        camera.position.set(11.8, 4.4, 13.8);
 
-        // Renderizador WebGL
+        // Renderizador WebGL con gestión física de color y ACES Filmic
         renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         renderer.setSize(width, height);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.15;
+        renderer.toneMappingExposure = 1.18;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
         container.innerHTML = '';
         container.appendChild(renderer.domElement);
+
+        // Mapa de entorno PBR (PMREM) de Hora Azul
+        pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+        const envTex = createBlueHourEnvTexture(THREE);
+        disposableTextures.push(envTex);
+        const envRT = pmremGenerator.fromEquirectangular(envTex);
+        scene.environment = envRT.texture;
+        scene.background = envTex;
+        scene.backgroundBlurriness = 0.08;
 
         // Controles de órbita
         controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.06;
-        controls.maxPolarAngle = Math.PI / 2 - 0.04;
+        controls.maxPolarAngle = Math.PI / 2 - 0.03;
         controls.minDistance = 5;
-        controls.maxDistance = 30;
-        controls.target.set(0.5, 1.0, 0);
+        controls.maxDistance = 38;
+        controls.target.set(0.4, 1.1, -0.5);
 
-        // Iluminación de hora azul + luces cálidas
-        const hemiLight = new THREE.HemisphereLight(0x5b82b8, 0x1e2430, 0.95);
+        // Iluminación de Hora Azul + luces cálidas PBR
+        const hemiLight = new THREE.HemisphereLight(0x5d89c4, 0x181f2c, 0.9);
         scene.add(hemiLight);
 
-        const moonLight = new THREE.DirectionalLight(0x9bc2f0, 0.9);
-        moonLight.position.set(-10, 14, -8);
+        const moonLight = new THREE.DirectionalLight(0x9bc6f7, 1.05);
+        moonLight.position.set(-14, 18, -10);
         moonLight.castShadow = true;
+        moonLight.shadow.mapSize.width = 1024;
+        moonLight.shadow.mapSize.height = 1024;
         scene.add(moonLight);
 
-        const canopyLight = new THREE.PointLight(0xd4a95a, 34, 24, 1.4);
-        canopyLight.position.set(-1.8, 3.85, 0);
+        const canopyLight = new THREE.PointLight(0xd4a95a, 38, 28, 1.35);
+        canopyLight.position.set(-1.8, 3.8, 0.2);
         scene.add(canopyLight);
         canopyLightRef.current = canopyLight;
 
-        const pavilionLight = new THREE.PointLight(0xf59e0b, 38, 16, 1.3);
-        pavilionLight.position.set(7.6, 2.3, 0);
+        const pavilionLight = new THREE.PointLight(0xf59e0b, 44, 18, 1.25);
+        pavilionLight.position.set(7.2, 2.2, 0);
         scene.add(pavilionLight);
         pavilionLightRef.current = pavilionLight;
 
-        // Suelo de piedra húmeda oscura
-        const floorGeo = new THREE.PlaneGeometry(60, 40);
-        const floorMat = new THREE.MeshStandardMaterial({
-          color: 0x121824,
-          roughness: 0.24,
-          metalness: 0.45
+        // --- 1. PAVIMENTO DE PIEDRA GALLEGA HÚMEDA (PBR CON CHARCOS REFLEXIVOS) ---
+        const stoneMaps = createWetStonePBRTextures(THREE);
+        disposableTextures.push(stoneMaps.map, stoneMaps.roughnessMap, stoneMaps.bumpMap);
+
+        const floorMat = new THREE.MeshPhysicalMaterial({
+          map: stoneMaps.map,
+          roughnessMap: stoneMaps.roughnessMap,
+          bumpMap: stoneMaps.bumpMap,
+          bumpScale: 0.035,
+          roughness: 0.72,
+          metalness: 0.18,
+          clearcoat: 0.65,
+          clearcoatRoughness: 0.14,
+          envMapIntensity: 1.4
         });
-        const floor = new THREE.Mesh(floorGeo, floorMat);
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(34, 22), floorMat);
         floor.rotation.x = -Math.PI / 2;
+        floor.position.set(0, 0, 1.2);
         floor.receiveShadow = true;
         scene.add(floor);
 
-        // Marquesina voladiza minimalista (hormigón blanco + bronce cepillado)
-        const roof = new THREE.Mesh(
-          new THREE.BoxGeometry(19.5, 0.45, 7.6),
-          new THREE.MeshStandardMaterial({
-            color: 0xe6e4de,
-            roughness: 0.65,
-            metalness: 0.08
-          })
+        // --- 2. TERRENO COSTERO FRACTAL (fBm MULTI-OITAVA + OCÉANO ATLÁNTICO) ---
+        const terrainGeo = new THREE.PlaneGeometry(180, 120, 112, 84);
+        terrainGeo.rotateX(-Math.PI / 2);
+        const posAttr = terrainGeo.attributes.position;
+        const colors = new Float32Array(posAttr.count * 3);
+
+        for (let i = 0; i < posAttr.count; i++) {
+          const vx = posAttr.getX(i);
+          const vz = posAttr.getZ(i) - 34; // Desplazado hacia la costa trasera
+
+          // Zona plana alrededor de la estación para no cruzar el pavimento
+          const padDistX = Math.max(0, Math.abs(vx) - 16.5);
+          const padDistZ = Math.max(0, Math.abs(vz - 1.2) - 11.0);
+          const padMask = Math.min(1, Math.hypot(padDistX, padDistZ) / 11.0);
+
+          // Ruido fractal multi-oitava (fBm) para acantilados gallegos
+          const baseNoise = fbm2D((vx + 80) * 0.045, (vz + 80) * 0.045, 5);
+          const ridgeNoise = 1.0 - Math.abs(fbm2D(vx * 0.08 + 11.3, vz * 0.08 - 4.1, 4) * 2.0 - 1.0);
+
+          // Bahía atlántica al noroeste + promontorio rocoso hacia el fondo
+          let elevation = (baseNoise * 7.5 + ridgeNoise * 3.8 - 4.6) * padMask;
+
+          // Esculpir la costa atlántica sumergida a la izquierda y frente lejano
+          if (vz < -14 && vx < -6) {
+            elevation -= 3.4 * Math.min(1, (-14 - vz) / 18);
+          }
+          // Promontorio elevado donde descansa la silueta de la Torre de Hércules
+          const promDist = Math.hypot(vx + 22, vz + 48);
+          if (promDist < 22) {
+            elevation += Math.cos((promDist / 22) * (Math.PI / 2)) * 8.6;
+          }
+
+          const finalY = padMask < 0.05 ? -0.28 : elevation - 0.35;
+          posAttr.setY(i, finalY);
+
+          // Coloreado por vértice según altitud (arena húmeda, granito costero, matorral atlántico)
+          let r = 0.09,
+            g = 0.12,
+            b = 0.16;
+          if (finalY > 2.2) {
+            // Vegetación costera nocturna
+            r = 0.08;
+            g = 0.14;
+            b = 0.12;
+          } else if (finalY > 0.2) {
+            // Roca granítica gallega
+            r = 0.14;
+            g = 0.16;
+            b = 0.2;
+          } else {
+            // Roca húmeda sumergida
+            r = 0.05;
+            g = 0.08;
+            b = 0.13;
+          }
+          colors[i * 3] = r;
+          colors[i * 3 + 1] = g;
+          colors[i * 3 + 2] = b;
+        }
+        terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        terrainGeo.computeVertexNormals();
+
+        const terrainMat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.88,
+          metalness: 0.06,
+          flatShading: false
+        });
+        const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+        terrainMesh.position.set(0, 0, -34);
+        terrainMesh.receiveShadow = true;
+        scene.add(terrainMesh);
+
+        // Océano Atlántico PBR reflectante con oleaje sutil
+        const oceanGeo = new THREE.PlaneGeometry(240, 140, 48, 32);
+        oceanGeo.rotateX(-Math.PI / 2);
+        const oceanMat = new THREE.MeshPhysicalMaterial({
+          color: 0x091e38,
+          roughness: 0.14,
+          metalness: 0.35,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.12,
+          envMapIntensity: 1.65
+        });
+        const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+        oceanMesh.position.set(0, -1.15, -44);
+        scene.add(oceanMesh);
+
+        // Silueta minimalista de la Torre de Hércules en el promontorio fractal
+        const lighthouseGroup = new THREE.Group();
+        lighthouseGroup.position.set(-22, 6.2, -48);
+        const towerMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 5.2, 1.4),
+          new THREE.MeshStandardMaterial({ color: 0x2a3345, roughness: 0.8 })
         );
+        towerMesh.position.y = 2.6;
+        lighthouseGroup.add(towerMesh);
+        const beaconMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0xffe4a8 })
+        );
+        beaconMesh.position.y = 5.45;
+        lighthouseGroup.add(beaconMesh);
+        scene.add(lighthouseGroup);
+
+        // --- 3. ARQUITECTURA DOMINGUES (HORMIGÓN PBR + BRONCE CEPILLADO PBR + VIDRIO FÍSICO) ---
+        const bronzeRoughMap = createBrushedBronzeMaps(THREE);
+        disposableTextures.push(bronzeRoughMap);
+
+        const bronzeMat = new THREE.MeshPhysicalMaterial({
+          color: 0xc5a059,
+          metalness: 0.92,
+          roughness: 0.28,
+          roughnessMap: bronzeRoughMap,
+          bumpMap: bronzeRoughMap,
+          bumpScale: 0.008,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.22,
+          envMapIntensity: 1.5
+        });
+
+        const concreteMat = new THREE.MeshStandardMaterial({
+          color: 0xe6e4de,
+          roughness: 0.72,
+          metalness: 0.05,
+          bumpMap: stoneMaps.bumpMap,
+          bumpScale: 0.006
+        });
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.48, 7.6), concreteMat);
         roof.position.set(0.2, 4.35, 0);
         roof.castShadow = true;
         roof.receiveShadow = true;
         scene.add(roof);
 
-        const bronzeMat = new THREE.MeshStandardMaterial({
-          color: 0xc5a059,
-          metalness: 0.85,
-          roughness: 0.28
-        });
-
-        const trim = new THREE.Mesh(new THREE.BoxGeometry(19.56, 0.1, 7.66), bronzeMat);
-        trim.position.set(0.2, 4.1, 0);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(19.66, 0.11, 7.66), bronzeMat);
+        trim.position.set(0.2, 4.08, 0);
         scene.add(trim);
 
-        // Columnas estructurales de bronce
-        const colGeo = new THREE.BoxGeometry(0.45, 4.1, 0.45);
+        // Rótulo retroiluminado "DOMINGUES" en el frontal de la marquesina
+        const signTex = createBrandSignTexture(THREE);
+        disposableTextures.push(signTex);
+        const signMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(5.6, 0.72),
+          new THREE.MeshStandardMaterial({
+            map: signTex,
+            emissive: 0xffd28a,
+            emissiveMap: signTex,
+            emissiveIntensity: 2.2,
+            roughness: 0.3,
+            toneMapped: false
+          })
+        );
+        signMesh.position.set(-2.4, 4.38, 3.82);
+        scene.add(signMesh);
+
+        // Columnas estructurales de bronce cepillado
+        const colGeo = new THREE.BoxGeometry(0.46, 4.08, 0.46);
         [
-          [-8.8, 2.05, -2.9],
-          [-2.6, 2.05, -2.9],
-          [3.6, 2.05, -2.9]
+          [-8.8, 2.04, -2.9],
+          [-2.6, 2.04, -2.9],
+          [3.6, 2.04, -2.9]
         ].forEach(([x, y, z]) => {
           const col = new THREE.Mesh(colGeo, bronzeMat);
           col.position.set(x, y, z);
@@ -398,29 +866,53 @@ function Hub3DViewer({
           scene.add(col);
         });
 
-        // Pabellón de cristal ámbar (Boutique Espresso Bar)
-        const pavilion = new THREE.Mesh(
-          new THREE.BoxGeometry(5.2, 4.05, 6.2),
-          new THREE.MeshStandardMaterial({
-            color: 0xf59e0b,
+        // Pabellón Boutique Espresso Bar con vidrio físico PBR y barra interior cálida
+        const pavilionGlass = new THREE.Mesh(
+          new THREE.BoxGeometry(5.2, 4.04, 6.2),
+          new THREE.MeshPhysicalMaterial({
+            color: 0xffc266,
             emissive: 0xd97706,
-            emissiveIntensity: 0.35,
+            emissiveIntensity: 0.45,
+            transmission: 0.72,
             transparent: true,
-            opacity: 0.28,
-            roughness: 0.15,
-            metalness: 0.4
+            opacity: 0.46,
+            ior: 1.52,
+            thickness: 0.25,
+            roughness: 0.08,
+            metalness: 0.12,
+            envMapIntensity: 1.6
           })
         );
-        pavilion.position.set(7.2, 2.025, 0);
-        scene.add(pavilion);
+        pavilionGlass.position.set(7.2, 2.02, 0);
+        scene.add(pavilionGlass);
 
-        // 4 Bahías de carga (tótems + delimitadores + slots de vehículo)
+        // Barra interior de madera cálida y luminaria lineal dentro del pabellón
+        const barCounter = new THREE.Mesh(
+          new THREE.BoxGeometry(3.4, 1.05, 0.9),
+          new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.5, metalness: 0.1 })
+        );
+        barCounter.position.set(7.2, 0.525, -1.2);
+        scene.add(barCounter);
+
+        const interiorLightBar = new THREE.Mesh(
+          new THREE.BoxGeometry(3.6, 0.08, 0.18),
+          new THREE.MeshStandardMaterial({
+            color: 0xffdca0,
+            emissive: 0xffa834,
+            emissiveIntensity: 3.4,
+            toneMapped: false
+          })
+        );
+        interiorLightBar.position.set(7.2, 3.25, -1.2);
+        scene.add(interiorLightBar);
+
+        // 4 Bahías de carga (tótems PBR + tiras LED emisivas + slots de vehículo)
         const bayPositionsX = [-7.2, -3.9, -0.6, 2.7];
         const placeholderColors = {
           'BAHIA-01': 0x6b7280,
           'BAHIA-02': 0xebe9e4,
           'BAHIA-03': 0x3b82f6,
-          'BAHIA-04': 0x4b5563
+          'BAHIA-04': 0x3f4856
         };
 
         bayPositionsX.forEach((posX, index) => {
@@ -443,8 +935,11 @@ function Hub3DViewer({
           totem.castShadow = true;
           scene.add(totem);
 
-          const ledMat = new THREE.MeshBasicMaterial({
-            color: bay.status === 'charging' ? 0xf7e7ce : 0x10b981
+          const ledMat = new THREE.MeshStandardMaterial({
+            color: bay.status === 'charging' ? 0xfff1d6 : 0x34d399,
+            emissive: bay.status === 'charging' ? 0xf5b963 : 0x10b981,
+            emissiveIntensity: 3.0,
+            toneMapped: false
           });
           const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.55, 0.04), ledMat);
           ledStrip.position.set(posX, 1.0, -2.68);
@@ -460,20 +955,68 @@ function Hub3DViewer({
           }
         });
 
+        // --- 4. POSTPROCESADO: BLOOM + LENTE ANAMÓRFICA ---
+        try {
+          composer = new EffectComposer(renderer);
+          composer.addPass(new RenderPass(scene, camera));
+
+          const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(width, height),
+            0.42, // intensidad sutil
+            0.55, // radio
+            0.78  // umbral de brillo
+          );
+          composer.addPass(bloomPass);
+
+          const anamorphicPass = new ShaderPass(AnamorphicLensShader);
+          anamorphicPass.uniforms.uResolution.value = new THREE.Vector2(width, height);
+          anamorphicPass.uniforms.uEnabled.value = anamorphicEnabled ? 1.0 : 0.0;
+          anamorphicPass.uniforms.uIntensity.value = anamorphicIntensity;
+          anamorphicPass.uniforms.uLetterbox.value = letterboxEnabled ? 1.0 : 0.0;
+          composer.addPass(anamorphicPass);
+          anamorphicPassRef.current = anamorphicPass;
+        } catch {
+          composer = null;
+        }
+
         handleResize = () => {
           if (!containerRef.current || !renderer) return;
-          const w = containerRef.current.clientWidth;
-          const h = containerRef.current.clientHeight;
+          const w = containerRef.current.clientWidth || 800;
+          const h = containerRef.current.clientHeight || 440;
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
+          if (composer) {
+            composer.setSize(w, h);
+          }
+          if (anamorphicPassRef.current) {
+            anamorphicPassRef.current.uniforms.uResolution.value.set(w, h);
+          }
         };
         window.addEventListener('resize', handleResize);
 
+        const clock = new THREE.Clock();
         const animate = () => {
           animationId = requestAnimationFrame(animate);
+          const elapsed = clock.getElapsedTime();
+
+          // Oleaje suave del océano Atlántico
+          oceanMesh.position.y = -1.15 + Math.sin(elapsed * 0.85) * 0.06;
+
+          // Pulso del faro de la Torre de Hércules
+          const pulse = 0.7 + 0.3 * Math.sin(elapsed * 1.8);
+          beaconMesh.scale.setScalar(pulse);
+
+          if (anamorphicPassRef.current) {
+            anamorphicPassRef.current.uniforms.uTime.value = elapsed;
+          }
+
           controls.update();
-          renderer.render(scene, camera);
+          if (composer) {
+            composer.render();
+          } else {
+            renderer.render(scene, camera);
+          }
         };
         animate();
 
@@ -493,9 +1036,20 @@ function Hub3DViewer({
       if (animationId) cancelAnimationFrame(animationId);
       if (handleResize) window.removeEventListener('resize', handleResize);
       if (controls) controls.dispose();
+      if (composer) composer.dispose();
+      if (pmremGenerator) pmremGenerator.dispose();
+      disposableTextures.forEach((t) => t?.dispose?.());
       if (renderer) renderer.dispose();
     };
   }, []);
+
+  // Sincronizar parámetros de la lente anamórfica en vivo
+  useEffect(() => {
+    if (!anamorphicPassRef.current) return;
+    anamorphicPassRef.current.uniforms.uEnabled.value = anamorphicEnabled ? 1.0 : 0.0;
+    anamorphicPassRef.current.uniforms.uIntensity.value = anamorphicIntensity;
+    anamorphicPassRef.current.uniforms.uLetterbox.value = letterboxEnabled ? 1.0 : 0.0;
+  }, [anamorphicEnabled, anamorphicIntensity, letterboxEnabled]);
 
   // Sincronizar iluminación ambiental de la marquesina y calidez del pabellón
   useEffect(() => {
@@ -557,6 +1111,13 @@ function Hub3DViewer({
               if (node.isMesh) {
                 node.castShadow = true;
                 node.receiveShadow = true;
+                // Realzar reflejos PBR del entorno Hora Azul en modelos .glb importados
+                if (node.material) {
+                  const mats = Array.isArray(node.material) ? node.material : [node.material];
+                  mats.forEach((m) => {
+                    if ('envMapIntensity' in m) m.envMapIntensity = 1.45;
+                  });
+                }
               }
             });
 
@@ -605,18 +1166,64 @@ function Hub3DViewer({
 
   return (
     <section className="rounded-3xl bg-[#0F1522]/95 border border-[#C5A059]/30 overflow-hidden shadow-2xl">
-      <div className="px-6 py-4 border-b border-white/[0.07] bg-gradient-to-r from-[#141C2B] via-[#101624] to-[#1D1610] flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="px-6 py-4 border-b border-white/[0.07] bg-gradient-to-r from-[#141C2B] via-[#101624] to-[#1D1610] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-xs text-[#C5A059] font-medium">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#C5A059] font-medium">
             <Box className="w-4 h-4" />
-            <span>VISOR 3D INTERACTIVO · MODELOS LOCALES .GLB / .GLTF</span>
+            <span>VISOR 3D PBR · TERRENO FRACTAL · LENTE ANAMÓRFICA</span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] text-slate-300">
+              <Layers className="w-3 h-3 text-[#C5A059]" /> PBR + PMREM
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] text-slate-300">
+              <Mountain className="w-3 h-3 text-sky-400" /> Costa fBm
+            </span>
           </div>
           <h3 className="text-base sm:text-lg font-medium text-white mt-0.5">
             Escena Arquitectónica 3D · Bahías 01–04
           </h3>
         </div>
-        <div className="text-xs text-slate-400 flex items-center gap-2">
-          <span>Arrastra para rotar · Rueda para zoom</span>
+
+        {/* Controles cinematográficos de Lente Anamórfica */}
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <button
+            onClick={() => setAnamorphicEnabled((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-medium transition cursor-pointer ${
+              anamorphicEnabled
+                ? 'bg-[#C5A059]/20 text-[#F7E7CE] border-[#C5A059]/50'
+                : 'bg-white/[0.04] text-slate-400 border-white/10'
+            }`}
+          >
+            <Aperture className="w-3.5 h-3.5 text-[#C5A059]" />
+            <span>Lente Anamórfica</span>
+          </button>
+
+          {anamorphicEnabled && (
+            <>
+              <button
+                onClick={() => setLetterboxEnabled((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-mono transition cursor-pointer ${
+                  letterboxEnabled
+                    ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                    : 'bg-white/[0.04] text-slate-400 border-white/10'
+                }`}
+              >
+                2.39:1
+              </button>
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-slate-300">
+                <span>Flare</span>
+                <input
+                  type="range"
+                  min="0.2"
+                  max="1.4"
+                  step="0.1"
+                  value={anamorphicIntensity}
+                  onChange={(e) => setAnamorphicIntensity(Number(e.target.value))}
+                  className="w-16 accent-[#C5A059] cursor-pointer"
+                />
+              </div>
+            </>
+          )}
+
           {loadingBay && (
             <span className="px-2.5 py-1 rounded-full bg-[#C5A059]/20 text-[#F7E7CE] font-mono text-[11px]">
               Cargando {loadingBay}...
@@ -626,7 +1233,7 @@ function Hub3DViewer({
       </div>
 
       {/* Lienzo WebGL Three.js */}
-      <div className="relative w-full h-[360px] sm:h-[430px] bg-[#070D1A]">
+      <div className="relative w-full h-[380px] sm:h-[460px] bg-[#070D1A]">
         <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         {status3D === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#070D1A]/85 text-xs text-[#F7E7CE] gap-2">
