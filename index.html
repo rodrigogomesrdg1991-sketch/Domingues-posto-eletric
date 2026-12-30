@@ -24,7 +24,6 @@ import {
   ShieldCheck,
   Euro,
   Sliders,
-  Aperture,
   Mountain,
   Layers
 } from 'lucide-react';
@@ -383,86 +382,7 @@ const createBrandSignTexture = (THREE) => {
   return tex;
 };
 
-// Shader de Lente Anamórfica Cinematográfica (flares horizontales, aberración cromática, distorsión y 2.39:1)
-const AnamorphicLensShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uResolution: { value: null },
-    uEnabled: { value: 1.0 },
-    uIntensity: { value: 0.75 },
-    uLetterbox: { value: 1.0 },
-    uTime: { value: 0.0 }
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform vec2 uResolution;
-    uniform float uEnabled;
-    uniform float uIntensity;
-    uniform float uLetterbox;
-    uniform float uTime;
-    varying vec2 vUv;
-
-    float luma(vec3 c) {
-      return dot(c, vec3(0.299, 0.587, 0.114));
-    }
-
-    void main() {
-      if (uEnabled < 0.5) {
-        gl_FragColor = texture2D(tDiffuse, vUv);
-        return;
-      }
-
-      // 1. Distorsión óptica anamórfica sutil (barril horizontal)
-      vec2 centered = vUv - 0.5;
-      float distSq = dot(centered, centered);
-      vec2 distortedUv = vUv + centered * vec2(0.032, 0.014) * distSq * uIntensity;
-
-      // 2. Aberración cromática lateral anamórfica
-      float caShift = (0.0022 * uIntensity) * (0.35 + distSq * 2.4);
-      float r = texture2D(tDiffuse, clamp(distortedUv + vec2(caShift, 0.0), 0.001, 0.999)).r;
-      float g = texture2D(tDiffuse, clamp(distortedUv, 0.001, 0.999)).g;
-      float b = texture2D(tDiffuse, clamp(distortedUv - vec2(caShift, 0.0), 0.001, 0.999)).b;
-      vec3 color = vec3(r, g, b);
-
-      // 3. Flares horizontales anamórficos en altas luces (bronce cálido + cian atlántico)
-      vec3 streak = vec3(0.0);
-      vec2 texel = 1.0 / max(uResolution, vec2(1.0));
-      for (int i = -10; i <= 10; i++) {
-        float fi = float(i);
-        vec2 sampleUv = clamp(distortedUv + vec2(fi * texel.x * 7.5, 0.0), 0.001, 0.999);
-        vec3 sCol = texture2D(tDiffuse, sampleUv).rgb;
-        float bright = max(0.0, luma(sCol) - 0.68);
-        float weight = exp(-abs(fi) * 0.24);
-        vec3 tint = mix(vec3(0.38, 0.70, 1.0), vec3(1.0, 0.76, 0.40), smoothstep(0.0, 0.4, sCol.r - sCol.b));
-        streak += sCol * bright * weight * tint;
-      }
-      color += streak * (0.28 * uIntensity);
-
-      // 4. Viñeta ovalada cinematográfica + grano fino de sensor
-      float vig = smoothstep(0.95, 0.28, length(centered * vec2(1.05, 1.35)));
-      color *= mix(1.0, 0.62 + 0.38 * vig, 0.85);
-
-      float grain = (fract(sin(dot(vUv * uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.018;
-      color += grain;
-
-      // 5. Máscara Cinemascope 2.39:1 opcional
-      if (uLetterbox > 0.5 && (vUv.y < 0.075 || vUv.y > 0.925)) {
-        color = vec3(0.015, 0.02, 0.035);
-      }
-
-      gl_FragColor = vec4(color, 1.0);
-    }
-  `
-};
-
-// --- COMPONENTE: VISOR 3D ARQUITECTÓNICO PBR + TERRENO FRACTAL + LENTE ANAMÓRFICA ---
+// --- COMPONENTE: VISOR 3D ARQUITECTÓNICO PBR + TERRENO FRACTAL ---
 function Hub3DViewer({
   bays,
   canopyLighting,
@@ -479,13 +399,14 @@ function Hub3DViewer({
   const threeRef = useRef(null);
   const canopyLightRef = useRef(null);
   const pavilionLightRef = useRef(null);
-  const anamorphicPassRef = useRef(null);
   const [status3D, setStatus3D] = useState('loading');
   const [errorMsg, setErrorMsg] = useState('');
   const [loadingBay, setLoadingBay] = useState(null);
-  const [anamorphicEnabled, setAnamorphicEnabled] = useState(true);
-  const [anamorphicIntensity, setAnamorphicIntensity] = useState(0.8);
-  const [letterboxEnabled, setLetterboxEnabled] = useState(true);
+
+  const bayStatusKey = useMemo(
+    () => bays.map((b) => `${b.id}:${b.status}`).join('|'),
+    [bays]
+  );
 
   // Construye una silueta estilizada de EV con materiales PBR (pintura clearcoat + cristal físico)
   const buildPlaceholderEV = (THREE, colorHex = 0x5c6675) => {
@@ -574,41 +495,31 @@ function Hub3DViewer({
     return group;
   };
 
-  // Inicialización de Three.js + PBR PMREM + Terreno Fractal + Postprocesado Anamórfico
+  // Inicialización de Three.js + PBR PMREM + Terreno Fractal
   useEffect(() => {
     let mounted = true;
     let animationId;
     let renderer;
-    let composer;
     let controls;
     let pmremGenerator;
+    let envRT;
+    let resizeObserver;
     let handleResize;
     const disposableTextures = [];
 
     async function initScene() {
       try {
-        const [
-          THREE,
-          { OrbitControls },
-          { GLTFLoader },
-          { EffectComposer },
-          { RenderPass },
-          { UnrealBloomPass },
-          { ShaderPass }
-        ] = await Promise.all([
+        const [THREE, { OrbitControls }, { GLTFLoader }] = await Promise.all([
           import('https://esm.sh/three@0.160.0'),
           import('https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js'),
-          import('https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js'),
-          import('https://esm.sh/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js'),
-          import('https://esm.sh/three@0.160.0/examples/jsm/postprocessing/RenderPass.js'),
-          import('https://esm.sh/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js'),
-          import('https://esm.sh/three@0.160.0/examples/jsm/postprocessing/ShaderPass.js')
+          import('https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js')
         ]);
 
         if (!mounted || !containerRef.current) return;
 
         threeRef.current = THREE;
         loaderRef.current = new GLTFLoader();
+        slotsRef.current = {};
 
         const container = containerRef.current;
         const width = container.clientWidth || 800;
@@ -641,7 +552,7 @@ function Hub3DViewer({
         pmremGenerator.compileEquirectangularShader();
         const envTex = createBlueHourEnvTexture(THREE);
         disposableTextures.push(envTex);
-        const envRT = pmremGenerator.fromEquirectangular(envTex);
+        envRT = pmremGenerator.fromEquirectangular(envTex);
         scene.environment = envRT.texture;
         scene.background = envTex;
         scene.backgroundBlurriness = 0.08;
@@ -955,30 +866,6 @@ function Hub3DViewer({
           }
         });
 
-        // --- 4. POSTPROCESADO: BLOOM + LENTE ANAMÓRFICA ---
-        try {
-          composer = new EffectComposer(renderer);
-          composer.addPass(new RenderPass(scene, camera));
-
-          const bloomPass = new UnrealBloomPass(
-            new THREE.Vector2(width, height),
-            0.42, // intensidad sutil
-            0.55, // radio
-            0.78  // umbral de brillo
-          );
-          composer.addPass(bloomPass);
-
-          const anamorphicPass = new ShaderPass(AnamorphicLensShader);
-          anamorphicPass.uniforms.uResolution.value = new THREE.Vector2(width, height);
-          anamorphicPass.uniforms.uEnabled.value = anamorphicEnabled ? 1.0 : 0.0;
-          anamorphicPass.uniforms.uIntensity.value = anamorphicIntensity;
-          anamorphicPass.uniforms.uLetterbox.value = letterboxEnabled ? 1.0 : 0.0;
-          composer.addPass(anamorphicPass);
-          anamorphicPassRef.current = anamorphicPass;
-        } catch {
-          composer = null;
-        }
-
         handleResize = () => {
           if (!containerRef.current || !renderer) return;
           const w = containerRef.current.clientWidth || 800;
@@ -986,14 +873,12 @@ function Hub3DViewer({
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h);
-          if (composer) {
-            composer.setSize(w, h);
-          }
-          if (anamorphicPassRef.current) {
-            anamorphicPassRef.current.uniforms.uResolution.value.set(w, h);
-          }
         };
         window.addEventListener('resize', handleResize);
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(() => handleResize());
+          resizeObserver.observe(container);
+        }
 
         const clock = new THREE.Clock();
         const animate = () => {
@@ -1007,16 +892,8 @@ function Hub3DViewer({
           const pulse = 0.7 + 0.3 * Math.sin(elapsed * 1.8);
           beaconMesh.scale.setScalar(pulse);
 
-          if (anamorphicPassRef.current) {
-            anamorphicPassRef.current.uniforms.uTime.value = elapsed;
-          }
-
           controls.update();
-          if (composer) {
-            composer.render();
-          } else {
-            renderer.render(scene, camera);
-          }
+          renderer.render(scene, camera);
         };
         animate();
 
@@ -1035,21 +912,15 @@ function Hub3DViewer({
       mounted = false;
       if (animationId) cancelAnimationFrame(animationId);
       if (handleResize) window.removeEventListener('resize', handleResize);
+      if (resizeObserver) resizeObserver.disconnect();
       if (controls) controls.dispose();
-      if (composer) composer.dispose();
+      if (envRT) envRT.dispose();
       if (pmremGenerator) pmremGenerator.dispose();
       disposableTextures.forEach((t) => t?.dispose?.());
       if (renderer) renderer.dispose();
+      slotsRef.current = {};
     };
   }, []);
-
-  // Sincronizar parámetros de la lente anamórfica en vivo
-  useEffect(() => {
-    if (!anamorphicPassRef.current) return;
-    anamorphicPassRef.current.uniforms.uEnabled.value = anamorphicEnabled ? 1.0 : 0.0;
-    anamorphicPassRef.current.uniforms.uIntensity.value = anamorphicIntensity;
-    anamorphicPassRef.current.uniforms.uLetterbox.value = letterboxEnabled ? 1.0 : 0.0;
-  }, [anamorphicEnabled, anamorphicIntensity, letterboxEnabled]);
 
   // Sincronizar iluminación ambiental de la marquesina y calidez del pabellón
   useEffect(() => {
@@ -1162,7 +1033,7 @@ function Hub3DViewer({
         slot.userData.loadedUrl = null;
       }
     });
-  }, [customModels, status3D, bays]);
+  }, [customModels, status3D, bayStatusKey]);
 
   return (
     <section className="rounded-3xl bg-[#0F1522]/95 border border-[#C5A059]/30 overflow-hidden shadow-2xl">
@@ -1170,7 +1041,7 @@ function Hub3DViewer({
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#C5A059] font-medium">
             <Box className="w-4 h-4" />
-            <span>VISOR 3D PBR · TERRENO FRACTAL · LENTE ANAMÓRFICA</span>
+            <span>VISOR 3D PBR · TERRENO FRACTAL</span>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] text-slate-300">
               <Layers className="w-3 h-3 text-[#C5A059]" /> PBR + PMREM
             </span>
@@ -1183,47 +1054,7 @@ function Hub3DViewer({
           </h3>
         </div>
 
-        {/* Controles cinematográficos de Lente Anamórfica */}
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <button
-            onClick={() => setAnamorphicEnabled((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-medium transition cursor-pointer ${
-              anamorphicEnabled
-                ? 'bg-[#C5A059]/20 text-[#F7E7CE] border-[#C5A059]/50'
-                : 'bg-white/[0.04] text-slate-400 border-white/10'
-            }`}
-          >
-            <Aperture className="w-3.5 h-3.5 text-[#C5A059]" />
-            <span>Lente Anamórfica</span>
-          </button>
-
-          {anamorphicEnabled && (
-            <>
-              <button
-                onClick={() => setLetterboxEnabled((v) => !v)}
-                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-mono transition cursor-pointer ${
-                  letterboxEnabled
-                    ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
-                    : 'bg-white/[0.04] text-slate-400 border-white/10'
-                }`}
-              >
-                2.39:1
-              </button>
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-slate-300">
-                <span>Flare</span>
-                <input
-                  type="range"
-                  min="0.2"
-                  max="1.4"
-                  step="0.1"
-                  value={anamorphicIntensity}
-                  onChange={(e) => setAnamorphicIntensity(Number(e.target.value))}
-                  className="w-16 accent-[#C5A059] cursor-pointer"
-                />
-              </div>
-            </>
-          )}
-
           {loadingBay && (
             <span className="px-2.5 py-1 rounded-full bg-[#C5A059]/20 text-[#F7E7CE] font-mono text-[11px]">
               Cargando {loadingBay}...
@@ -1233,16 +1064,16 @@ function Hub3DViewer({
       </div>
 
       {/* Lienzo WebGL Three.js */}
-      <div className="relative w-full h-[380px] sm:h-[460px] bg-[#070D1A]">
+      <div className="relative w-full h-[380px] sm:h-[460px] bg-[#070D1A] overflow-hidden">
         <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         {status3D === 'loading' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#070D1A]/85 text-xs text-[#F7E7CE] gap-2">
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#070D1A]/85 text-xs text-[#F7E7CE] gap-2">
             <span className="w-2 h-2 rounded-full bg-[#C5A059] animate-ping" />
             <span>Inicializando escena 3D de La Coruña...</span>
           </div>
         )}
         {status3D === 'error' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#070D1A]/90 text-xs text-rose-300 px-4 text-center">
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#070D1A]/90 text-xs text-rose-300 px-4 text-center">
             {errorMsg}
           </div>
         )}
@@ -1502,7 +1333,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#070B14] text-slate-100 font-sans selection:bg-[#C5A059]/30 selection:text-[#F7E7CE]">
       {/* Fondo atmosférico Hora Azul Gallega */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
+      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
         <div className="absolute -top-40 left-1/4 w-[620px] h-[360px] rounded-full bg-[#16345C]/30 blur-[120px]" />
         <div className="absolute top-1/3 right-0 w-[440px] h-[440px] rounded-full bg-[#F59E0B]/10 blur-[130px]" />
       </div>
@@ -1516,7 +1347,7 @@ export default function App() {
       )}
 
       {/* CABECERA ARQUITECTÓNICA */}
-      <header className="relative z-10 border-b border-white/[0.07] bg-[#090E1A]/80 backdrop-blur-xl">
+      <header className="relative z-20 border-b border-white/[0.07] bg-[#090E1A]/80 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col gap-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
