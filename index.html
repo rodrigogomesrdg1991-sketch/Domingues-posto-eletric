@@ -1,564 +1,626 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  Zap,
-  BatteryCharging,
-  Wind,
-  Coffee,
-  MapPin,
-  Activity,
-  Gauge,
-  Clock,
-  Lightbulb,
-  Sparkles,
-  Gift,
-  CheckCircle2,
-  Car,
-  Box,
-  Upload,
-  RotateCcw,
-  Play,
-  Pause,
-  Thermometer,
-  Droplets,
-  TrendingUp,
-  ShieldCheck,
-  Euro,
-  Sliders,
-  Mountain,
-  Layers
-} from 'lucide-react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid
-} from 'recharts';
-
-// --- DATOS INICIALES: ESTACIÓN DOMINGUES · LA CORUÑA ---
-const INITIAL_BAYS = [
-  {
-    id: 'BAHIA-01',
-    number: '01',
-    status: 'charging',
-    vehicle: 'Porsche Taycan 4S',
-    colorLabel: 'Gris Metalizado',
-    plate: '4829 LMG',
-    architecture: '800V',
-    powerKw: 248.4,
-    maxKw: 350,
-    soc: 68,
-    targetSoc: 85,
-    kwhDelivered: 42.6,
-    timeRemainingMin: 11,
-    tempC: 34,
-    vipMember: 'Socio Platino'
-  },
-  {
-    id: 'BAHIA-02',
-    number: '02',
-    status: 'charging',
-    vehicle: 'Tesla Model 3 Long Range',
-    colorLabel: 'Blanco Perla',
-    plate: '9104 MKR',
-    architecture: '400V',
-    powerKw: 164.2,
-    maxKw: 350,
-    soc: 54,
-    targetSoc: 80,
-    kwhDelivered: 31.8,
-    timeRemainingMin: 16,
-    tempC: 31,
-    vipMember: 'Socio Oro'
-  },
-  {
-    id: 'BAHIA-03',
-    number: '03',
-    status: 'available',
-    vehicle: 'Plaza Disponible',
-    colorLabel: 'Conector CCS2 350 kW',
-    plate: '—',
-    architecture: '800V / 400V',
-    powerKw: 0,
-    maxKw: 350,
-    soc: 0,
-    targetSoc: 80,
-    kwhDelivered: 0,
-    timeRemainingMin: 0,
-    tempC: 17,
-    vipMember: null
-  },
-  {
-    id: 'BAHIA-04',
-    number: '04',
-    status: 'charging',
-    vehicle: 'BMW i7 xDrive60',
-    colorLabel: 'Gris Óxido',
-    plate: '2271 MNT',
-    architecture: '400V',
-    powerKw: 186.5,
-    maxKw: 350,
-    soc: 42,
-    targetSoc: 90,
-    kwhDelivered: 29.4,
-    timeRemainingMin: 24,
-    tempC: 32,
-    vipMember: 'Socio Platino'
-  }
-];
-
-const INITIAL_ESPRESSO_ORDERS = [
-  {
-    id: 'ORD-401',
-    bay: 'Bahía 01',
-    guest: 'Porsche Taycan 4S',
-    item: 'Espresso Doble Etiopía + Croissant de Mantequilla',
-    status: 'preparando',
-    eta: '2 min'
-  },
-  {
-    id: 'ORD-402',
-    bay: 'Bahía 02',
-    guest: 'Tesla Model 3 LR',
-    item: 'Flat White de Avena + Tarta de Santiago',
-    status: 'listo',
-    eta: 'Listo en barra'
-  },
-  {
-    id: 'ORD-403',
-    bay: 'Bahía 04',
-    guest: 'BMW i7 xDrive60',
-    item: 'Cortado Descafeinado + Agua Mineral Cabreiroá',
-    status: 'preparando',
-    eta: '3 min'
-  }
-];
-
-const CHARGING_CURVE_TEMPLATES = {
-  'BAHIA-01': [
-    { soc: '10%', kw: 268 },
-    { soc: '20%', kw: 270 },
-    { soc: '35%', kw: 264 },
-    { soc: '50%', kw: 256 },
-    { soc: '68%', kw: 248 },
-    { soc: '80%', kw: 165 },
-    { soc: '90%', kw: 85 }
-  ],
-  'BAHIA-02': [
-    { soc: '10%', kw: 242 },
-    { soc: '20%', kw: 228 },
-    { soc: '35%', kw: 198 },
-    { soc: '54%', kw: 164 },
-    { soc: '70%', kw: 112 },
-    { soc: '80%', kw: 78 },
-    { soc: '90%', kw: 45 }
-  ],
-  'BAHIA-03': [
-    { soc: '10%', kw: 0 },
-    { soc: '20%', kw: 0 },
-    { soc: '35%', kw: 0 },
-    { soc: '50%', kw: 0 },
-    { soc: '70%', kw: 0 },
-    { soc: '80%', kw: 0 },
-    { soc: '90%', kw: 0 }
-  ],
-  'BAHIA-04': [
-    { soc: '10%', kw: 195 },
-    { soc: '20%', kw: 194 },
-    { soc: '35%', kw: 190 },
-    { soc: '42%', kw: 186 },
-    { soc: '65%', kw: 148 },
-    { soc: '80%', kw: 102 },
-    { soc: '90%', kw: 58 }
-  ]
-};
-
-const ENERGY_MIX_DATA = [
-  { hora: '18:00', eolica: 310, bateria: 90, red: 40 },
-  { hora: '19:00', eolica: 360, bateria: 120, red: 55 },
-  { hora: '20:00', eolica: 420, bateria: 150, red: 60 },
-  { hora: '21:00', eolica: 465, bateria: 140, red: 45 },
-  { hora: '21:30', eolica: 492, bateria: 135, red: 30 }
-];
-
-const formatES = (num, decimals = 1) =>
-  Number(num).toLocaleString('es-ES', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals
-  });
-
-// --- UTILIDADES PROCEDURALES: RUIDO FRACTAL (fBm) Y TEXTURAS PBR ---
-const hash2D = (x, y) => {
-  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-  return s - Math.floor(s);
-};
-
-const valueNoise2D = (x, y) => {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const a = hash2D(ix, iy);
-  const b = hash2D(ix + 1, iy);
-  const c = hash2D(ix, iy + 1);
-  const d = hash2D(ix + 1, iy + 1);
-  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
-};
-
-const fbm2D = (x, y, octaves = 5) => {
-  let value = 0;
-  let amp = 0.5;
-  let freq = 1.0;
-  for (let i = 0; i < octaves; i++) {
-    value += amp * valueNoise2D(x * freq, y * freq);
-    freq *= 2.04;
-    amp *= 0.5;
-  }
-  return value;
-};
-
-// Genera mapa de entorno equirectangular de Hora Azul Atlántica para reflejos PBR (PMREM)
-const createBlueHourEnvTexture = (THREE) => {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-
-  // Gradiente celeste crepuscular + horizonte atlántico + rebote cálido del pabellón
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, 256);
-  skyGrad.addColorStop(0.0, '#040a18');
-  skyGrad.addColorStop(0.28, '#0c2348');
-  skyGrad.addColorStop(0.46, '#1f4e87');
-  skyGrad.addColorStop(0.51, '#3d6b99');
-  skyGrad.addColorStop(0.55, '#162338');
-  skyGrad.addColorStop(1.0, '#060911');
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, 512, 256);
-
-  // Reflejo cálido de la boutique ámbar y tótems de bronce para especulares metálicos
-  const warmGlow = ctx.createRadialGradient(365, 134, 4, 365, 134, 88);
-  warmGlow.addColorStop(0, 'rgba(255, 185, 85, 0.95)');
-  warmGlow.addColorStop(0.45, 'rgba(217, 130, 38, 0.35)');
-  warmGlow.addColorStop(1, 'rgba(217, 130, 38, 0)');
-  ctx.fillStyle = warmGlow;
-  ctx.fillRect(0, 0, 512, 256);
-
-  const canopyGlow = ctx.createRadialGradient(210, 118, 6, 210, 118, 110);
-  canopyGlow.addColorStop(0, 'rgba(247, 231, 206, 0.55)');
-  canopyGlow.addColorStop(1, 'rgba(247, 231, 206, 0)');
-  ctx.fillStyle = canopyGlow;
-  ctx.fillRect(0, 0, 512, 256);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-};
-
-// Genera mapas PBR (albedo, roughness con charcos húmedos y bump) para pavimento de piedra gallega
-const createWetStonePBRTextures = (THREE) => {
-  const size = 512;
-  const colorCanvas = document.createElement('canvas');
-  const roughCanvas = document.createElement('canvas');
-  const bumpCanvas = document.createElement('canvas');
-  colorCanvas.width = roughCanvas.width = bumpCanvas.width = size;
-  colorCanvas.height = roughCanvas.height = bumpCanvas.height = size;
-
-  const cCtx = colorCanvas.getContext('2d');
-  const rCtx = roughCanvas.getContext('2d');
-  const bCtx = bumpCanvas.getContext('2d');
-
-  // Base de piedra granítica húmeda
-  cCtx.fillStyle = '#1b2230';
-  cCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#8a8a8a';
-  rCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#808080';
-  bCtx.fillRect(0, 0, size, size);
-
-  const cols = 4;
-  const rows = 8;
-  const tileW = size / cols;
-  const tileH = size / rows;
-
-  for (let row = 0; row < rows; row++) {
-    const offset = (row % 2) * (tileW * 0.5);
-    for (let col = -1; col <= cols; col++) {
-      const x = col * tileW + offset;
-      const y = row * tileH;
-      const n = hash2D(col + 13.2, row + 7.7);
-      const shade = Math.floor(24 + n * 18);
-      cCtx.fillStyle = `rgb(${shade}, ${shade + 6}, ${shade + 16})`;
-      cCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
-
-      const roughVal = Math.floor(110 + n * 75);
-      rCtx.fillStyle = `rgb(${roughVal}, ${roughVal}, ${roughVal})`;
-      rCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
-
-      const bumpVal = Math.floor(125 + n * 35);
-      bCtx.fillStyle = `rgb(${bumpVal}, ${bumpVal}, ${bumpVal})`;
-      bCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
-
-      // Juntas oscuras de losas
-      bCtx.strokeStyle = '#202020';
-      bCtx.lineWidth = 3;
-      bCtx.strokeRect(x, y, tileW, tileH);
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOMINGUES · Hub de Carga Ultrarrápida · La Coruña</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background-color: #070B14;
+      color: #f1f5f9;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
     }
-  }
+    input[type="range"] {
+      accent-color: #C5A059;
+    }
+    .amber-slider {
+      accent-color: #f59e0b;
+    }
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #070B14; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#070B14] text-slate-100 selection:bg-[#C5A059]/30 selection:text-[#F7E7CE]">
 
-  // Charcos fractales con rugosidad casi espejo (reflejos húmedos nocturnos)
-  for (let i = 0; i < 16; i++) {
-    const px = hash2D(i * 3.1, 1.7) * size;
-    const py = hash2D(2.9, i * 4.3) * size;
-    const rad = 28 + hash2D(i * 1.9, i * 2.3) * 75;
-    const pGrad = rCtx.createRadialGradient(px, py, 4, px, py, rad);
-    pGrad.addColorStop(0, 'rgba(12, 12, 12, 0.92)');
-    pGrad.addColorStop(0.65, 'rgba(30, 30, 30, 0.72)');
-    pGrad.addColorStop(1, 'rgba(130, 130, 130, 0)');
-    rCtx.fillStyle = pGrad;
-    rCtx.beginPath();
-    rCtx.arc(px, py, rad, 0, Math.PI * 2);
-    rCtx.fill();
-  }
+  <!-- Fondo atmosférico Hora Azul Gallega -->
+  <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+    <div class="absolute -top-40 left-1/4 w-[620px] h-[360px] rounded-full bg-[#16345C]/30 blur-[120px]"></div>
+    <div class="absolute top-1/3 right-0 w-[440px] h-[440px] rounded-full bg-[#F59E0B]/10 blur-[130px]"></div>
+  </div>
 
-  const map = new THREE.CanvasTexture(colorCanvas);
-  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  [map, roughnessMap, bumpMap].forEach((t) => {
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(9, 6);
-  });
-  map.colorSpace = THREE.SRGBColorSpace;
-  return { map, roughnessMap, bumpMap };
-};
+  <!-- Banner flotante de notificaciones VIP / Carga .glb -->
+  <div id="vip-banner" class="hidden fixed bottom-5 right-5 z-50 items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#141C2B]/95 border border-[#C5A059]/60 shadow-2xl text-xs text-[#F7E7CE] backdrop-blur-md">
+    <span class="text-[#C5A059]">✦</span>
+    <span id="vip-banner-text"></span>
+  </div>
 
-// Genera textura PBR de bronce cepillado (estrías metálicas finas)
-const createBrushedBronzeMaps = (THREE) => {
-  const size = 256;
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = size;
-  roughCanvas.height = size;
-  const ctx = roughCanvas.getContext('2d');
-  ctx.fillStyle = '#484848';
-  ctx.fillRect(0, 0, size, size);
+  <!-- CABECERA ARQUITECTÓNICA -->
+  <header class="relative z-20 border-b border-white/[0.07] bg-[#090E1A]/85 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col gap-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div class="px-3.5 py-2 rounded-2xl bg-gradient-to-br from-[#1B2333] to-[#0D1320] border border-[#C5A059]/40 shadow-[0_0_25px_rgba(197,160,89,0.18)]">
+            <span class="tracking-[0.28em] text-base sm:text-lg font-light text-[#F7E7CE]">DOMINGUES</span>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-[#C5A059]">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span class="font-medium tracking-wide">EN LÍNEA · HORA AZUL</span>
+              <span class="text-slate-600">•</span>
+              <span class="text-slate-300">La Coruña, Galicia (ES)</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-3">
+              <span>🕒 <span id="clock-display">--:--:--</span> CET</span>
+              <span class="text-sky-300">〰 Brisa Atlántica 26 km/h</span>
+              <span>🌡 16 °C</span>
+              <span class="text-sky-300">💧 Pavimento húmedo</span>
+            </p>
+          </div>
+        </div>
 
-  for (let y = 0; y < size; y++) {
-    const v = Math.floor(48 + hash2D(y * 0.7, 3.3) * 44);
-    ctx.fillStyle = `rgb(${v},${v},${v})`;
-    ctx.fillRect(0, y, size, 1);
-  }
-  const tex = new THREE.CanvasTexture(roughCanvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 4);
-  return tex;
-};
+        <!-- Navegación principal + Simulación -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button data-tab="overview" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-[#C5A059] text-[#070B14] shadow-lg shadow-[#C5A059]/20">
+            Vista General
+          </button>
+          <button data-tab="lounge" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer bg-[#0F1522] text-slate-300 border border-white/[0.07] hover:bg-white/[0.06]">
+            Pabellón Espresso
+          </button>
+          <button data-tab="energy" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer bg-[#0F1522] text-slate-300 border border-white/[0.07] hover:bg-white/[0.06]">
+            Energía Atlántica
+          </button>
+          <button id="btn-live-sim" class="px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer bg-emerald-500/15 text-emerald-300 border-emerald-500/35">
+            ⏸ En Vivo
+          </button>
+        </div>
+      </div>
 
-// Genera textura retroiluminada "DOMINGUES" para el frontal de la marquesina
-const createBrandSignTexture = (THREE) => {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 160;
-  const ctx = canvas.getContext('2d');
+      <!-- Control de Visor 3D e Iluminación de Marquesina -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.05]">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-toggle-3d" class="px-3.5 py-2 rounded-xl text-xs font-medium border transition cursor-pointer bg-[#C5A059]/20 text-[#F7E7CE] border-[#C5A059]/50">
+            ⬡ Ocultar Visor 3D
+          </button>
 
-  ctx.fillStyle = '#10141e';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+          <div class="flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#0F1522] border border-white/[0.07] text-xs">
+            <span class="text-[#C5A059]">☀</span>
+            <span class="text-slate-400">Marquesina:</span>
+            <div class="flex items-center gap-1">
+              <button data-light="amber" class="light-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#C5A059] text-[#070B14] cursor-pointer">Ámbar Nocturno</button>
+              <button data-light="architectural" class="light-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer">Blanco Arquitectónico</button>
+              <button data-light="eco" class="light-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer">Modo Eco</button>
+            </div>
+          </div>
+        </div>
 
-  ctx.font = '300 72px Inter, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = '#f5b762';
-  ctx.shadowBlur = 24;
-  ctx.fillStyle = '#fff3dc';
-  ctx.fillText('D O M I N G U E S', canvas.width / 2, canvas.height / 2 + 2);
+        <div class="text-[11px] text-slate-400 font-mono">
+          CAPACIDAD HUB: <span class="text-[#F7E7CE]">1.400 kW</span> · 4 BAHÍAS ULTRARRÁPIDAS
+        </div>
+      </div>
+    </div>
+  </header>
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-};
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
 
-// --- COMPONENTE: VISOR 3D ARQUITECTÓNICO PBR + TERRENO FRACTAL ---
-function Hub3DViewer({
-  bays,
-  canopyLighting,
-  pavilionWarmth,
-  customModels,
-  onUploadGlb,
-  onResetGlb,
-  onUpdateTransform
-}) {
-  const containerRef = useRef(null);
-  const sceneRef = useRef(null);
-  const slotsRef = useRef({});
-  const loaderRef = useRef(null);
-  const threeRef = useRef(null);
-  const canopyLightRef = useRef(null);
-  const pavilionLightRef = useRef(null);
-  const [status3D, setStatus3D] = useState('loading');
-  const [errorMsg, setErrorMsg] = useState('');
-  const [loadingBay, setLoadingBay] = useState(null);
+    <!-- KPIs PRINCIPALES -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Potencia Activa Total</span>
+          <span class="text-[#C5A059]">⚡</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpi-total-power" class="text-2xl font-semibold text-white font-mono">599,1</span>
+          <span class="text-xs text-slate-400">kW / 1.400 kW</span>
+        </div>
+        <div class="mt-3 h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+          <div id="kpi-power-bar" class="h-full rounded-full bg-gradient-to-r from-[#C5A059] to-[#F7E7CE] transition-all duration-700" style="width: 43%;"></div>
+        </div>
+      </div>
 
-  const bayStatusKey = useMemo(
-    () => bays.map((b) => `${b.id}:${b.status}`).join('|'),
-    [bays]
-  );
+      <div class="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Bahías en Carga</span>
+          <span class="text-emerald-400">🔋</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpi-active-bays" class="text-2xl font-semibold text-white font-mono">3 / 4</span>
+          <span class="text-xs text-emerald-400">1 plaza libre</span>
+        </div>
+        <p class="mt-2 text-[11px] text-slate-400">Tótems de bronce cepillado CCS2 · Refrigeración líquida</p>
+      </div>
 
-  // Construye una silueta estilizada de EV con materiales PBR (pintura clearcoat + cristal físico)
-  const buildPlaceholderEV = (THREE, colorHex = 0x5c6675) => {
-    const group = new THREE.Group();
-    const bodyMat = new THREE.MeshPhysicalMaterial({
-      color: colorHex,
-      metalness: 0.82,
-      roughness: 0.2,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.35
-    });
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x09111f,
-      metalness: 0.1,
-      roughness: 0.06,
-      transmission: 0.35,
-      ior: 1.5,
-      reflectivity: 0.95,
-      clearcoat: 1.0
-    });
-    const wheelMat = new THREE.MeshStandardMaterial({
-      color: 0x151820,
-      roughness: 0.78,
-      metalness: 0.25
-    });
-    const rimMat = new THREE.MeshStandardMaterial({
-      color: 0xb8c0cc,
-      roughness: 0.22,
-      metalness: 0.92
-    });
-    const lightMat = new THREE.MeshStandardMaterial({
-      color: 0xfff4df,
-      emissive: 0xffe4b5,
-      emissiveIntensity: 3.2,
-      toneMapped: false
-    });
-    const tailMat = new THREE.MeshStandardMaterial({
-      color: 0xff3b3b,
-      emissive: 0xff2a2a,
-      emissiveIntensity: 2.6,
-      toneMapped: false
-    });
+      <div class="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Origen Eólico Atlántico</span>
+          <span class="text-sky-400">〰</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-2xl font-semibold text-white font-mono">94,2%</span>
+          <span class="text-xs text-sky-400">Certificado 100% Renovable</span>
+        </div>
+        <p class="mt-2 text-[11px] text-slate-400">Parque eólico costero + BESS 1,2 MWh</p>
+      </div>
 
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.56, 4.35), bodyMat);
-    chassis.position.y = 0.56;
-    chassis.castShadow = true;
-    chassis.receiveShadow = true;
-    group.add(chassis);
+      <div class="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span>Facturación Estimada Hoy</span>
+          <span class="text-amber-400">€</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpi-revenue" class="text-2xl font-semibold text-white font-mono">872,41 €</span>
+          <span id="kpi-tariff-label" class="text-xs text-slate-400">(0,55 €/kWh)</span>
+        </div>
+        <p class="mt-2 text-[11px] text-slate-400"><span id="kpi-energy-today">1.586,2</span> kWh suministrados hoy</p>
+      </div>
+    </section>
 
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.52, 2.15), glassMat);
-    cabin.position.set(0, 1.05, -0.15);
-    cabin.castShadow = true;
-    group.add(cabin);
+    <!-- ================= VISTA 1: VISTA GENERAL ================= -->
+    <div id="view-overview" class="space-y-6">
 
-    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 24);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.255, 16);
-    rimGeo.rotateZ(Math.PI / 2);
-    const wheelPositions = [
-      [-0.92, 0.34, 1.32],
-      [0.92, 0.34, 1.32],
-      [-0.92, 0.34, -1.32],
-      [0.92, 0.34, -1.32]
+      <!-- VISOR 3D ARQUITECTÓNICO PBR + TERRENO FRACTAL -->
+      <section id="viewer-3d-section" class="rounded-3xl bg-[#0F1522]/95 border border-[#C5A059]/30 overflow-hidden shadow-2xl">
+        <div class="px-6 py-4 border-b border-white/[0.07] bg-gradient-to-r from-[#141C2B] via-[#101624] to-[#1D1610] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-[#C5A059] font-medium">
+              <span>⬡ VISOR 3D PBR · TERRENO FRACTAL</span>
+              <span class="px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] text-slate-300">PBR + PMREM</span>
+              <span class="px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] text-sky-300">Costa fBm</span>
+            </div>
+            <h3 class="text-base sm:text-lg font-medium text-white mt-0.5">
+              Escena Arquitectónica 3D · Bahías 01–04
+            </h3>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span id="loading-bay-badge" class="hidden px-2.5 py-1 rounded-full bg-[#C5A059]/20 text-[#F7E7CE] font-mono text-[11px]"></span>
+            <span class="text-[11px] text-slate-400">Arrastra para rotar · Rueda para zoom</span>
+          </div>
+        </div>
+
+        <!-- Lienzo WebGL Three.js -->
+        <div class="relative w-full h-[380px] sm:h-[460px] bg-[#070D1A] overflow-hidden">
+          <div id="three-container" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+          <div id="three-loading" class="absolute inset-0 z-10 flex items-center justify-center bg-[#070D1A]/85 text-xs text-[#F7E7CE] gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#C5A059] animate-ping"></span>
+            <span>Inicializando escena 3D PBR de La Coruña...</span>
+          </div>
+          <div id="three-error" class="hidden absolute inset-0 z-10 items-center justify-center bg-[#070D1A]/90 text-xs text-rose-300 px-4 text-center"></div>
+        </div>
+
+        <!-- Controles de carga .glb por bahía -->
+        <div id="glb-controls-grid" class="p-4 sm:p-5 bg-[#0B101B] border-t border-white/[0.07] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+      </section>
+
+      <!-- VISTA ARQUITECTÓNICA DE LAS 4 BAHÍAS -->
+      <section id="canopy-section" class="rounded-3xl p-5 sm:p-6 bg-gradient-to-b from-[#C5A059]/30 via-[#F59E0B]/10 to-transparent border border-[#C5A059]/35 bg-[#0F1522]/90">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+          <div>
+            <span class="text-[11px] uppercase tracking-[0.22em] text-[#C5A059]">Marquesina Voladiza · Planta de Carga</span>
+            <h2 class="text-lg font-medium text-white">Estado en Tiempo Real de las Bahías 01–04</h2>
+          </div>
+          <span class="text-xs text-slate-400">Haz clic en una bahía para inspeccionar su curva de carga</span>
+        </div>
+        <div id="bays-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </section>
+
+      <!-- CURVA DE POTENCIA + HOSPITALIDAD VIP -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <div class="text-xs text-[#C5A059] font-medium" id="curve-bay-label">CURVA DE POTENCIA · BAHÍA 01</div>
+              <h3 class="text-base font-medium text-white mt-0.5" id="curve-vehicle-label">Porsche Taycan 4S (800V)</h3>
+            </div>
+            <div class="text-right font-mono">
+              <div class="text-lg font-semibold text-[#F7E7CE]" id="curve-kw-label">248,4 kW</div>
+              <div class="text-[11px] text-slate-400"><span id="curve-kwh-label">42,6</span> kWh entregados</div>
+            </div>
+          </div>
+          <div id="power-curve-chart" class="w-full h-[240px]"></div>
+        </div>
+
+        <!-- Tarjeta rápida de Hospitalidad VIP -->
+        <div class="p-6 rounded-3xl bg-gradient-to-b from-[#1E160D] to-[#0F1522] border border-amber-500/25 flex flex-col justify-between gap-4">
+          <div>
+            <div class="text-xs text-amber-400 font-medium">☕ BOUTIQUE ESPRESSO BAR</div>
+            <h3 class="text-base font-medium text-white mt-1">Atención VIP a Pie de Plaza</h3>
+            <p class="text-xs text-slate-400 mt-1">
+              Envía un espresso de cortesía directamente al vehículo mientras completa la carga ultrarrápida.
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-courtesy="Bahía 01" class="courtesy-btn px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs font-medium transition cursor-pointer">🎁 Bahía 01</button>
+            <button data-courtesy="Bahía 02" class="courtesy-btn px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs font-medium transition cursor-pointer">🎁 Bahía 02</button>
+            <button data-courtesy="Bahía 03" class="courtesy-btn px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs font-medium transition cursor-pointer">🎁 Bahía 03</button>
+            <button data-courtesy="Bahía 04" class="courtesy-btn px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs font-medium transition cursor-pointer">🎁 Bahía 04</button>
+          </div>
+          <div class="pt-3 border-t border-white/[0.07] space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">Calidez Ámbar del Pabellón</span>
+              <span class="font-mono text-amber-300"><span class="warmth-val">82</span>%</span>
+            </div>
+            <input type="range" min="20" max="100" value="82" class="warmth-slider amber-slider w-full cursor-pointer" />
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================= VISTA 2: PABELLÓN ESPRESSO ================= -->
+    <div id="view-lounge" class="hidden">
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-amber-500/25 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-xs text-amber-400 font-medium">PABELLÓN DE CRISTAL · COLA DE BARISTA</span>
+              <h2 class="text-lg font-medium text-white">Pedidos Activos en Barra</h2>
+            </div>
+            <span id="orders-count-badge" class="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 text-xs font-mono">3 pedidos</span>
+          </div>
+          <div id="orders-list" class="space-y-3"></div>
+        </div>
+
+        <div class="p-6 rounded-3xl bg-gradient-to-b from-[#23180D] to-[#0F1522] border border-amber-500/30 space-y-5">
+          <div>
+            <h3 class="text-base font-medium text-white">Ambiente del Pabellón</h3>
+            <p class="text-xs text-slate-400 mt-1">
+              Controla la luminosidad cálida que irradia la fachada acristalada frente al Atlántico.
+            </p>
+          </div>
+          <div class="space-y-2">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300">Intensidad Ámbar (2.700 K)</span>
+              <span class="font-mono text-amber-300"><span class="warmth-val">82</span>%</span>
+            </div>
+            <input type="range" min="20" max="100" value="82" class="warmth-slider amber-slider w-full cursor-pointer" />
+          </div>
+          <div class="pt-3 border-t border-white/[0.08] space-y-2">
+            <span class="text-xs text-slate-300 block">Cortesía rápida por bahía</span>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-courtesy="Bahía 01" class="courtesy-btn px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs cursor-pointer">+ Bahía 01</button>
+              <button data-courtesy="Bahía 02" class="courtesy-btn px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs cursor-pointer">+ Bahía 02</button>
+              <button data-courtesy="Bahía 03" class="courtesy-btn px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs cursor-pointer">+ Bahía 03</button>
+              <button data-courtesy="Bahía 04" class="courtesy-btn px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs cursor-pointer">+ Bahía 04</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================= VISTA 3: ENERGÍA ATLÁNTICA ================= -->
+    <div id="view-energy" class="hidden">
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <span class="text-xs text-sky-400 font-medium">MIX RENOVABLE · GALICIA</span>
+              <h2 class="text-lg font-medium text-white">Suministro Eólico, Batería BESS y Red (kW)</h2>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] text-slate-300">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span> Eólica</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#C5A059]"></span> BESS</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span> Red</span>
+            </div>
+          </div>
+          <div id="energy-mix-chart" class="w-full h-[260px]"></div>
+        </div>
+
+        <div class="p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07] space-y-5">
+          <div class="text-xs text-[#C5A059] font-medium">⚙ GESTIÓN DE TARIFA DINÁMICA</div>
+          <div class="space-y-2">
+            <div class="flex justify-between text-sm">
+              <span class="text-slate-300">Tarifa Ultrarrápida DC</span>
+              <span id="tariff-val-display" class="font-mono text-[#F7E7CE] font-semibold">0,55 €/kWh</span>
+            </div>
+            <input id="tariff-slider" type="range" min="0.39" max="0.79" step="0.01" value="0.55" class="w-full cursor-pointer" />
+          </div>
+          <div class="p-4 rounded-2xl bg-[#0B101C] border border-white/[0.06] space-y-2 text-xs">
+            <div class="text-emerald-400 font-medium">🛡 Estabilidad de Red Óptima</div>
+            <p class="text-slate-400 leading-relaxed">
+              El banco de baterías estacionarias absorbe los picos de demanda simultánea en las 4 bahías sin penalización de potencia contratada.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <script type="module">
+    import * as THREE from 'https://esm.sh/three@0.160.0';
+    import { OrbitControls } from 'https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+    import { GLTFLoader } from 'https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+
+    // --- ESTADO GLOBAL DE LA ESTACIÓN ---
+    const state = {
+      activeTab: 'overview',
+      selectedBayId: 'BAHIA-01',
+      liveSim: true,
+      show3D: true,
+      canopyLighting: 'amber',
+      pavilionWarmth: 82,
+      tariffRate: 0.55,
+      customModels: {},
+      bays: [
+        { id: 'BAHIA-01', number: '01', status: 'charging', vehicle: 'Porsche Taycan 4S', colorLabel: 'Gris Metalizado', architecture: '800V', powerKw: 248.4, maxKw: 350, soc: 68, targetSoc: 85, kwhDelivered: 42.6, timeRemainingMin: 11 },
+        { id: 'BAHIA-02', number: '02', status: 'charging', vehicle: 'Tesla Model 3 Long Range', colorLabel: 'Blanco Perla', architecture: '400V', powerKw: 164.2, maxKw: 350, soc: 54, targetSoc: 80, kwhDelivered: 31.8, timeRemainingMin: 16 },
+        { id: 'BAHIA-03', number: '03', status: 'available', vehicle: 'Plaza Disponible', colorLabel: 'Conector CCS2 350 kW', architecture: '800V / 400V', powerKw: 0, maxKw: 350, soc: 0, targetSoc: 80, kwhDelivered: 0, timeRemainingMin: 0 },
+        { id: 'BAHIA-04', number: '04', status: 'charging', vehicle: 'BMW i7 xDrive60', colorLabel: 'Gris Óxido', architecture: '400V', powerKw: 186.5, maxKw: 350, soc: 42, targetSoc: 90, kwhDelivered: 29.4, timeRemainingMin: 24 }
+      ],
+      orders: [
+        { id: 'ORD-401', bay: 'Bahía 01', guest: 'Porsche Taycan 4S', item: 'Espresso Doble Etiopía + Croissant de Mantequilla', status: 'preparando', eta: '2 min' },
+        { id: 'ORD-402', bay: 'Bahía 02', guest: 'Tesla Model 3 LR', item: 'Flat White de Avena + Tarta de Santiago', status: 'listo', eta: 'Listo en barra' },
+        { id: 'ORD-403', bay: 'Bahía 04', guest: 'BMW i7 xDrive60', item: 'Cortado Descafeinado + Agua Mineral Cabreiroá', status: 'preparando', eta: '3 min' }
+      ]
+    };
+
+    const CHARGING_CURVES = {
+      'BAHIA-01': [{ soc: '10%', kw: 268 }, { soc: '20%', kw: 270 }, { soc: '35%', kw: 264 }, { soc: '50%', kw: 256 }, { soc: '68%', kw: 248 }, { soc: '80%', kw: 165 }, { soc: '90%', kw: 85 }],
+      'BAHIA-02': [{ soc: '10%', kw: 242 }, { soc: '20%', kw: 228 }, { soc: '35%', kw: 198 }, { soc: '54%', kw: 164 }, { soc: '70%', kw: 112 }, { soc: '80%', kw: 78 }, { soc: '90%', kw: 45 }],
+      'BAHIA-03': [{ soc: '10%', kw: 0 }, { soc: '20%', kw: 0 }, { soc: '35%', kw: 0 }, { soc: '50%', kw: 0 }, { soc: '70%', kw: 0 }, { soc: '80%', kw: 0 }, { soc: '90%', kw: 0 }],
+      'BAHIA-04': [{ soc: '10%', kw: 195 }, { soc: '20%', kw: 194 }, { soc: '35%', kw: 190 }, { soc: '42%', kw: 186 }, { soc: '65%', kw: 148 }, { soc: '80%', kw: 102 }, { soc: '90%', kw: 58 }]
+    };
+
+    const ENERGY_MIX = [
+      { hora: '18:00', eolica: 310, bateria: 90, red: 40 },
+      { hora: '19:00', eolica: 360, bateria: 120, red: 55 },
+      { hora: '20:00', eolica: 420, bateria: 150, red: 60 },
+      { hora: '21:00', eolica: 465, bateria: 140, red: 45 },
+      { hora: '21:30', eolica: 492, bateria: 135, red: 30 }
     ];
-    wheelPositions.forEach(([x, y, z]) => {
-      const wheel = new THREE.Mesh(wheelGeo, wheelMat);
-      wheel.position.set(x, y, z);
-      wheel.castShadow = true;
-      group.add(wheel);
 
-      const rim = new THREE.Mesh(rimGeo, rimMat);
-      rim.position.set(x, y, z);
-      group.add(rim);
-    });
+    const formatES = (num, decimals = 1) =>
+      Number(num).toLocaleString('es-ES', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
-    const frontLight = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.065, 0.06), lightMat);
-    frontLight.position.set(0, 0.64, 2.18);
-    group.add(frontLight);
+    let bannerTimeout;
+    function showBanner(msg) {
+      const el = document.getElementById('vip-banner');
+      document.getElementById('vip-banner-text').textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      clearTimeout(bannerTimeout);
+      bannerTimeout = setTimeout(() => {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }, 3600);
+    }
 
-    const rearLight = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.06, 0.06), tailMat);
-    rearLight.position.set(0, 0.68, -2.18);
-    group.add(rearLight);
+    // --- UTILIDADES PROCEDURALES: RUIDO FRACTAL (fBm) Y TEXTURAS PBR ---
+    const hash2D = (x, y) => {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    };
 
-    group.userData.isPlaceholder = true;
-    return group;
-  };
+    const valueNoise2D = (x, y) => {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx);
+      const uy = fy * fy * (3 - 2 * fy);
+      const a = hash2D(ix, iy), b = hash2D(ix + 1, iy);
+      const c = hash2D(ix, iy + 1), d = hash2D(ix + 1, iy + 1);
+      return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    };
 
-  // Inicialización de Three.js + PBR PMREM + Terreno Fractal
-  useEffect(() => {
-    let mounted = true;
-    let animationId;
-    let renderer;
-    let controls;
-    let pmremGenerator;
-    let envRT;
-    let resizeObserver;
-    let handleResize;
-    const disposableTextures = [];
+    const fbm2D = (x, y, octaves = 5) => {
+      let value = 0, amp = 0.5, freq = 1.0;
+      for (let i = 0; i < octaves; i++) {
+        value += amp * valueNoise2D(x * freq, y * freq);
+        freq *= 2.04;
+        amp *= 0.5;
+      }
+      return value;
+    };
 
-    async function initScene() {
+    function createBlueHourEnvTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, 256);
+      skyGrad.addColorStop(0.0, '#040a18');
+      skyGrad.addColorStop(0.28, '#0c2348');
+      skyGrad.addColorStop(0.46, '#1f4e87');
+      skyGrad.addColorStop(0.51, '#3d6b99');
+      skyGrad.addColorStop(0.55, '#162338');
+      skyGrad.addColorStop(1.0, '#060911');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      const warmGlow = ctx.createRadialGradient(365, 134, 4, 365, 134, 88);
+      warmGlow.addColorStop(0, 'rgba(255, 185, 85, 0.95)');
+      warmGlow.addColorStop(0.45, 'rgba(217, 130, 38, 0.35)');
+      warmGlow.addColorStop(1, 'rgba(217, 130, 38, 0)');
+      ctx.fillStyle = warmGlow;
+      ctx.fillRect(0, 0, 512, 256);
+
+      const canopyGlow = ctx.createRadialGradient(210, 118, 6, 210, 118, 110);
+      canopyGlow.addColorStop(0, 'rgba(247, 231, 206, 0.55)');
+      canopyGlow.addColorStop(1, 'rgba(247, 231, 206, 0)');
+      ctx.fillStyle = canopyGlow;
+      ctx.fillRect(0, 0, 512, 256);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createWetStonePBRTextures() {
+      const size = 512;
+      const colorCanvas = document.createElement('canvas');
+      const roughCanvas = document.createElement('canvas');
+      const bumpCanvas = document.createElement('canvas');
+      colorCanvas.width = roughCanvas.width = bumpCanvas.width = size;
+      colorCanvas.height = roughCanvas.height = bumpCanvas.height = size;
+      const cCtx = colorCanvas.getContext('2d');
+      const rCtx = roughCanvas.getContext('2d');
+      const bCtx = bumpCanvas.getContext('2d');
+
+      cCtx.fillStyle = '#1b2230'; cCtx.fillRect(0, 0, size, size);
+      rCtx.fillStyle = '#8a8a8a'; rCtx.fillRect(0, 0, size, size);
+      bCtx.fillStyle = '#808080'; bCtx.fillRect(0, 0, size, size);
+
+      const cols = 4, rows = 8, tileW = size / cols, tileH = size / rows;
+      for (let row = 0; row < rows; row++) {
+        const offset = (row % 2) * (tileW * 0.5);
+        for (let col = -1; col <= cols; col++) {
+          const x = col * tileW + offset, y = row * tileH;
+          const n = hash2D(col + 13.2, row + 7.7);
+          const shade = Math.floor(24 + n * 18);
+          cCtx.fillStyle = `rgb(${shade}, ${shade + 6}, ${shade + 16})`;
+          cCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+          const rv = Math.floor(110 + n * 75);
+          rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+          rCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+          const bv = Math.floor(125 + n * 35);
+          bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+          bCtx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+          bCtx.strokeStyle = '#202020'; bCtx.lineWidth = 3;
+          bCtx.strokeRect(x, y, tileW, tileH);
+        }
+      }
+
+      for (let i = 0; i < 16; i++) {
+        const px = hash2D(i * 3.1, 1.7) * size;
+        const py = hash2D(2.9, i * 4.3) * size;
+        const rad = 28 + hash2D(i * 1.9, i * 2.3) * 75;
+        const pGrad = rCtx.createRadialGradient(px, py, 4, px, py, rad);
+        pGrad.addColorStop(0, 'rgba(12, 12, 12, 0.92)');
+        pGrad.addColorStop(0.65, 'rgba(30, 30, 30, 0.72)');
+        pGrad.addColorStop(1, 'rgba(130, 130, 130, 0)');
+        rCtx.fillStyle = pGrad;
+        rCtx.beginPath(); rCtx.arc(px, py, rad, 0, Math.PI * 2); rCtx.fill();
+      }
+
+      const map = new THREE.CanvasTexture(colorCanvas);
+      const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      [map, roughnessMap, bumpMap].forEach((t) => {
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(9, 6);
+      });
+      map.colorSpace = THREE.SRGBColorSpace;
+      return { map, roughnessMap, bumpMap };
+    }
+
+    function createBrushedBronzeMap() {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#484848'; ctx.fillRect(0, 0, size, size);
+      for (let y = 0; y < size; y++) {
+        const v = Math.floor(48 + hash2D(y * 0.7, 3.3) * 44);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(0, y, size, 1);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 4);
+      return tex;
+    }
+
+    function createBrandSignTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024; canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#10141e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = '300 72px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#f5b762'; ctx.shadowBlur = 24;
+      ctx.fillStyle = '#fff3dc';
+      ctx.fillText('D O M I N G U E S', canvas.width / 2, canvas.height / 2 + 2);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function buildPlaceholderEV(colorHex = 0x5c6675) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshPhysicalMaterial({
+        color: colorHex, metalness: 0.82, roughness: 0.2,
+        clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 1.35
+      });
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x09111f, metalness: 0.1, roughness: 0.06,
+        transmission: 0.35, ior: 1.5, reflectivity: 0.95, clearcoat: 1.0
+      });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x151820, roughness: 0.78, metalness: 0.25 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xb8c0cc, roughness: 0.22, metalness: 0.92 });
+      const lightMat = new THREE.MeshStandardMaterial({ color: 0xfff4df, emissive: 0xffe4b5, emissiveIntensity: 3.2, toneMapped: false });
+      const tailMat = new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xff2a2a, emissiveIntensity: 2.6, toneMapped: false });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.56, 4.35), bodyMat);
+      chassis.position.y = 0.56; chassis.castShadow = true; chassis.receiveShadow = true;
+      group.add(chassis);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.52, 2.15), glassMat);
+      cabin.position.set(0, 1.05, -0.15); cabin.castShadow = true;
+      group.add(cabin);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 24); wheelGeo.rotateZ(Math.PI / 2);
+      const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.255, 16); rimGeo.rotateZ(Math.PI / 2);
+      [[-0.92, 0.34, 1.32], [0.92, 0.34, 1.32], [-0.92, 0.34, -1.32], [0.92, 0.34, -1.32]].forEach(([x, y, z]) => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(x, y, z); w.castShadow = true; group.add(w);
+        const r = new THREE.Mesh(rimGeo, rimMat); r.position.set(x, y, z); group.add(r);
+      });
+
+      const frontLight = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.065, 0.06), lightMat);
+      frontLight.position.set(0, 0.64, 2.18); group.add(frontLight);
+      const rearLight = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.06, 0.06), tailMat);
+      rearLight.position.set(0, 0.68, -2.18); group.add(rearLight);
+      return group;
+    }
+
+    // --- MOTOR 3D THREE.JS (PBR + TERRENO FRACTAL + CARGA .GLB) ---
+    const slots = {};
+    const gltfLoader = new GLTFLoader();
+    let canopyLight, pavilionLight, renderer3D, camera3D;
+    const defaultColors = { 'BAHIA-01': 0x6b7280, 'BAHIA-02': 0xebe9e4, 'BAHIA-03': 0x3b82f6, 'BAHIA-04': 0x3f4856 };
+
+    function init3DScene() {
+      const container = document.getElementById('three-container');
+      const loadingEl = document.getElementById('three-loading');
+      const errorEl = document.getElementById('three-error');
+
       try {
-        const [THREE, { OrbitControls }, { GLTFLoader }] = await Promise.all([
-          import('https://esm.sh/three@0.160.0'),
-          import('https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js'),
-          import('https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js')
-        ]);
-
-        if (!mounted || !containerRef.current) return;
-
-        threeRef.current = THREE;
-        loaderRef.current = new GLTFLoader();
-        slotsRef.current = {};
-
-        const container = containerRef.current;
         const width = container.clientWidth || 800;
         const height = container.clientHeight || 440;
 
-        // Escena Hora Azul Atlántica
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x060c1a);
         scene.fog = new THREE.FogExp2(0x081326, 0.0155);
-        sceneRef.current = scene;
 
-        // Cámara arquitectónica gran angular (24mm equivalente)
-        const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 220);
-        camera.position.set(11.8, 4.4, 13.8);
+        camera3D = new THREE.PerspectiveCamera(44, width / height, 0.1, 220);
+        camera3D.position.set(11.8, 4.4, 13.8);
 
-        // Renderizador WebGL con gestión física de color y ACES Filmic
-        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-        renderer.setSize(width, height);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.18;
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer3D = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer3D.setSize(width, height);
+        renderer3D.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer3D.shadowMap.enabled = true;
+        renderer3D.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer3D.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer3D.toneMappingExposure = 1.18;
+        renderer3D.outputColorSpace = THREE.SRGBColorSpace;
         container.innerHTML = '';
-        container.appendChild(renderer.domElement);
+        container.appendChild(renderer3D.domElement);
 
-        // Mapa de entorno PBR (PMREM) de Hora Azul
-        pmremGenerator = new THREE.PMREMGenerator(renderer);
+        // Entorno PBR (PMREM) Hora Azul
+        const pmremGenerator = new THREE.PMREMGenerator(renderer3D);
         pmremGenerator.compileEquirectangularShader();
-        const envTex = createBlueHourEnvTexture(THREE);
-        disposableTextures.push(envTex);
-        envRT = pmremGenerator.fromEquirectangular(envTex);
+        const envTex = createBlueHourEnvTexture();
+        const envRT = pmremGenerator.fromEquirectangular(envTex);
         scene.environment = envRT.texture;
         scene.background = envTex;
         scene.backgroundBlurriness = 0.08;
 
-        // Controles de órbita
-        controls = new OrbitControls(camera, renderer.domElement);
+        const controls = new OrbitControls(camera3D, renderer3D.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.06;
         controls.maxPolarAngle = Math.PI / 2 - 0.03;
@@ -566,10 +628,8 @@ function Hub3DViewer({
         controls.maxDistance = 38;
         controls.target.set(0.4, 1.1, -0.5);
 
-        // Iluminación de Hora Azul + luces cálidas PBR
-        const hemiLight = new THREE.HemisphereLight(0x5d89c4, 0x181f2c, 0.9);
-        scene.add(hemiLight);
-
+        // Luces
+        scene.add(new THREE.HemisphereLight(0x5d89c4, 0x181f2c, 0.9));
         const moonLight = new THREE.DirectionalLight(0x9bc6f7, 1.05);
         moonLight.position.set(-14, 18, -10);
         moonLight.castShadow = true;
@@ -577,38 +637,30 @@ function Hub3DViewer({
         moonLight.shadow.mapSize.height = 1024;
         scene.add(moonLight);
 
-        const canopyLight = new THREE.PointLight(0xd4a95a, 38, 28, 1.35);
+        canopyLight = new THREE.PointLight(0xd4a95a, 34, 28, 1.35);
         canopyLight.position.set(-1.8, 3.8, 0.2);
         scene.add(canopyLight);
-        canopyLightRef.current = canopyLight;
 
-        const pavilionLight = new THREE.PointLight(0xf59e0b, 44, 18, 1.25);
+        pavilionLight = new THREE.PointLight(0xf59e0b, 36, 18, 1.25);
         pavilionLight.position.set(7.2, 2.2, 0);
         scene.add(pavilionLight);
-        pavilionLightRef.current = pavilionLight;
 
-        // --- 1. PAVIMENTO DE PIEDRA GALLEGA HÚMEDA (PBR CON CHARCOS REFLEXIVOS) ---
-        const stoneMaps = createWetStonePBRTextures(THREE);
-        disposableTextures.push(stoneMaps.map, stoneMaps.roughnessMap, stoneMaps.bumpMap);
-
-        const floorMat = new THREE.MeshPhysicalMaterial({
-          map: stoneMaps.map,
-          roughnessMap: stoneMaps.roughnessMap,
-          bumpMap: stoneMaps.bumpMap,
-          bumpScale: 0.035,
-          roughness: 0.72,
-          metalness: 0.18,
-          clearcoat: 0.65,
-          clearcoatRoughness: 0.14,
-          envMapIntensity: 1.4
-        });
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(34, 22), floorMat);
+        // 1. Pavimento de piedra gallega húmeda PBR
+        const stoneMaps = createWetStonePBRTextures();
+        const floor = new THREE.Mesh(
+          new THREE.PlaneGeometry(34, 22),
+          new THREE.MeshPhysicalMaterial({
+            map: stoneMaps.map, roughnessMap: stoneMaps.roughnessMap, bumpMap: stoneMaps.bumpMap,
+            bumpScale: 0.035, roughness: 0.72, metalness: 0.18,
+            clearcoat: 0.65, clearcoatRoughness: 0.14, envMapIntensity: 1.4
+          })
+        );
         floor.rotation.x = -Math.PI / 2;
         floor.position.set(0, 0, 1.2);
         floor.receiveShadow = true;
         scene.add(floor);
 
-        // --- 2. TERRENO COSTERO FRACTAL (fBm MULTI-OITAVA + OCÉANO ATLÁNTICO) ---
+        // 2. Terreno costeiro fractal (fBm) + Océano Atlántico + Torre de Hércules
         const terrainGeo = new THREE.PlaneGeometry(180, 120, 112, 84);
         terrainGeo.rotateX(-Math.PI / 2);
         const posAttr = terrainGeo.attributes.position;
@@ -616,1330 +668,593 @@ function Hub3DViewer({
 
         for (let i = 0; i < posAttr.count; i++) {
           const vx = posAttr.getX(i);
-          const vz = posAttr.getZ(i) - 34; // Desplazado hacia la costa trasera
-
-          // Zona plana alrededor de la estación para no cruzar el pavimento
+          const vz = posAttr.getZ(i) - 34;
           const padDistX = Math.max(0, Math.abs(vx) - 16.5);
           const padDistZ = Math.max(0, Math.abs(vz - 1.2) - 11.0);
           const padMask = Math.min(1, Math.hypot(padDistX, padDistZ) / 11.0);
 
-          // Ruido fractal multi-oitava (fBm) para acantilados gallegos
           const baseNoise = fbm2D((vx + 80) * 0.045, (vz + 80) * 0.045, 5);
           const ridgeNoise = 1.0 - Math.abs(fbm2D(vx * 0.08 + 11.3, vz * 0.08 - 4.1, 4) * 2.0 - 1.0);
-
-          // Bahía atlántica al noroeste + promontorio rocoso hacia el fondo
           let elevation = (baseNoise * 7.5 + ridgeNoise * 3.8 - 4.6) * padMask;
-
-          // Esculpir la costa atlántica sumergida a la izquierda y frente lejano
-          if (vz < -14 && vx < -6) {
-            elevation -= 3.4 * Math.min(1, (-14 - vz) / 18);
-          }
-          // Promontorio elevado donde descansa la silueta de la Torre de Hércules
+          if (vz < -14 && vx < -6) elevation -= 3.4 * Math.min(1, (-14 - vz) / 18);
           const promDist = Math.hypot(vx + 22, vz + 48);
-          if (promDist < 22) {
-            elevation += Math.cos((promDist / 22) * (Math.PI / 2)) * 8.6;
-          }
+          if (promDist < 22) elevation += Math.cos((promDist / 22) * (Math.PI / 2)) * 8.6;
 
           const finalY = padMask < 0.05 ? -0.28 : elevation - 0.35;
           posAttr.setY(i, finalY);
 
-          // Coloreado por vértice según altitud (arena húmeda, granito costero, matorral atlántico)
-          let r = 0.09,
-            g = 0.12,
-            b = 0.16;
-          if (finalY > 2.2) {
-            // Vegetación costera nocturna
-            r = 0.08;
-            g = 0.14;
-            b = 0.12;
-          } else if (finalY > 0.2) {
-            // Roca granítica gallega
-            r = 0.14;
-            g = 0.16;
-            b = 0.2;
-          } else {
-            // Roca húmeda sumergida
-            r = 0.05;
-            g = 0.08;
-            b = 0.13;
-          }
-          colors[i * 3] = r;
-          colors[i * 3 + 1] = g;
-          colors[i * 3 + 2] = b;
+          let r = 0.09, g = 0.12, b = 0.16;
+          if (finalY > 2.2) { r = 0.08; g = 0.14; b = 0.12; }
+          else if (finalY > 0.2) { r = 0.14; g = 0.16; b = 0.2; }
+          else { r = 0.05; g = 0.08; b = 0.13; }
+          colors[i * 3] = r; colors[i * 3 + 1] = g; colors[i * 3 + 2] = b;
         }
         terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         terrainGeo.computeVertexNormals();
-
-        const terrainMat = new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          roughness: 0.88,
-          metalness: 0.06,
-          flatShading: false
-        });
-        const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+        const terrainMesh = new THREE.Mesh(
+          terrainGeo,
+          new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.06 })
+        );
         terrainMesh.position.set(0, 0, -34);
         terrainMesh.receiveShadow = true;
         scene.add(terrainMesh);
 
-        // Océano Atlántico PBR reflectante con oleaje sutil
-        const oceanGeo = new THREE.PlaneGeometry(240, 140, 48, 32);
-        oceanGeo.rotateX(-Math.PI / 2);
-        const oceanMat = new THREE.MeshPhysicalMaterial({
-          color: 0x091e38,
-          roughness: 0.14,
-          metalness: 0.35,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.12,
-          envMapIntensity: 1.65
-        });
-        const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+        const oceanMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(240, 140, 48, 32).rotateX(-Math.PI / 2),
+          new THREE.MeshPhysicalMaterial({
+            color: 0x091e38, roughness: 0.14, metalness: 0.35,
+            clearcoat: 1.0, clearcoatRoughness: 0.12, envMapIntensity: 1.65
+          })
+        );
         oceanMesh.position.set(0, -1.15, -44);
         scene.add(oceanMesh);
 
-        // Silueta minimalista de la Torre de Hércules en el promontorio fractal
         const lighthouseGroup = new THREE.Group();
         lighthouseGroup.position.set(-22, 6.2, -48);
-        const towerMesh = new THREE.Mesh(
-          new THREE.BoxGeometry(1.4, 5.2, 1.4),
-          new THREE.MeshStandardMaterial({ color: 0x2a3345, roughness: 0.8 })
-        );
-        towerMesh.position.y = 2.6;
-        lighthouseGroup.add(towerMesh);
-        const beaconMesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.45, 12, 12),
-          new THREE.MeshBasicMaterial({ color: 0xffe4a8 })
-        );
-        beaconMesh.position.y = 5.45;
-        lighthouseGroup.add(beaconMesh);
+        const towerMesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.2, 1.4), new THREE.MeshStandardMaterial({ color: 0x2a3345, roughness: 0.8 }));
+        towerMesh.position.y = 2.6; lighthouseGroup.add(towerMesh);
+        const beaconMesh = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffe4a8 }));
+        beaconMesh.position.y = 5.45; lighthouseGroup.add(beaconMesh);
         scene.add(lighthouseGroup);
 
-        // --- 3. ARQUITECTURA DOMINGUES (HORMIGÓN PBR + BRONCE CEPILLADO PBR + VIDRIO FÍSICO) ---
-        const bronzeRoughMap = createBrushedBronzeMaps(THREE);
-        disposableTextures.push(bronzeRoughMap);
-
+        // 3. Arquitectura DOMINGUES PBR
+        const bronzeRoughMap = createBrushedBronzeMap();
         const bronzeMat = new THREE.MeshPhysicalMaterial({
-          color: 0xc5a059,
-          metalness: 0.92,
-          roughness: 0.28,
-          roughnessMap: bronzeRoughMap,
-          bumpMap: bronzeRoughMap,
-          bumpScale: 0.008,
-          clearcoat: 0.35,
-          clearcoatRoughness: 0.22,
-          envMapIntensity: 1.5
+          color: 0xc5a059, metalness: 0.92, roughness: 0.28,
+          roughnessMap: bronzeRoughMap, bumpMap: bronzeRoughMap, bumpScale: 0.008,
+          clearcoat: 0.35, clearcoatRoughness: 0.22, envMapIntensity: 1.5
         });
-
         const concreteMat = new THREE.MeshStandardMaterial({
-          color: 0xe6e4de,
-          roughness: 0.72,
-          metalness: 0.05,
-          bumpMap: stoneMaps.bumpMap,
-          bumpScale: 0.006
+          color: 0xe6e4de, roughness: 0.72, metalness: 0.05, bumpMap: stoneMaps.bumpMap, bumpScale: 0.006
         });
 
         const roof = new THREE.Mesh(new THREE.BoxGeometry(19.6, 0.48, 7.6), concreteMat);
-        roof.position.set(0.2, 4.35, 0);
-        roof.castShadow = true;
-        roof.receiveShadow = true;
+        roof.position.set(0.2, 4.35, 0); roof.castShadow = true; roof.receiveShadow = true;
         scene.add(roof);
 
         const trim = new THREE.Mesh(new THREE.BoxGeometry(19.66, 0.11, 7.66), bronzeMat);
-        trim.position.set(0.2, 4.08, 0);
-        scene.add(trim);
+        trim.position.set(0.2, 4.08, 0); scene.add(trim);
 
-        // Rótulo retroiluminado "DOMINGUES" en el frontal de la marquesina
-        const signTex = createBrandSignTexture(THREE);
-        disposableTextures.push(signTex);
+        const signTex = createBrandSignTexture();
         const signMesh = new THREE.Mesh(
           new THREE.PlaneGeometry(5.6, 0.72),
           new THREE.MeshStandardMaterial({
-            map: signTex,
-            emissive: 0xffd28a,
-            emissiveMap: signTex,
-            emissiveIntensity: 2.2,
-            roughness: 0.3,
-            toneMapped: false
+            map: signTex, emissive: 0xffd28a, emissiveMap: signTex,
+            emissiveIntensity: 2.2, roughness: 0.3, toneMapped: false
           })
         );
-        signMesh.position.set(-2.4, 4.38, 3.82);
-        scene.add(signMesh);
+        signMesh.position.set(-2.4, 4.38, 3.82); scene.add(signMesh);
 
-        // Columnas estructurales de bronce cepillado
         const colGeo = new THREE.BoxGeometry(0.46, 4.08, 0.46);
-        [
-          [-8.8, 2.04, -2.9],
-          [-2.6, 2.04, -2.9],
-          [3.6, 2.04, -2.9]
-        ].forEach(([x, y, z]) => {
+        [[-8.8, 2.04, -2.9], [-2.6, 2.04, -2.9], [3.6, 2.04, -2.9]].forEach(([x, y, z]) => {
           const col = new THREE.Mesh(colGeo, bronzeMat);
-          col.position.set(x, y, z);
-          col.castShadow = true;
-          scene.add(col);
+          col.position.set(x, y, z); col.castShadow = true; scene.add(col);
         });
 
-        // Pabellón Boutique Espresso Bar con vidrio físico PBR y barra interior cálida
         const pavilionGlass = new THREE.Mesh(
           new THREE.BoxGeometry(5.2, 4.04, 6.2),
           new THREE.MeshPhysicalMaterial({
-            color: 0xffc266,
-            emissive: 0xd97706,
-            emissiveIntensity: 0.45,
-            transmission: 0.72,
-            transparent: true,
-            opacity: 0.46,
-            ior: 1.52,
-            thickness: 0.25,
-            roughness: 0.08,
-            metalness: 0.12,
-            envMapIntensity: 1.6
+            color: 0xffc266, emissive: 0xd97706, emissiveIntensity: 0.45,
+            transmission: 0.72, transparent: true, opacity: 0.46,
+            ior: 1.52, thickness: 0.25, roughness: 0.08, metalness: 0.12, envMapIntensity: 1.6
           })
         );
-        pavilionGlass.position.set(7.2, 2.02, 0);
-        scene.add(pavilionGlass);
+        pavilionGlass.position.set(7.2, 2.02, 0); scene.add(pavilionGlass);
 
-        // Barra interior de madera cálida y luminaria lineal dentro del pabellón
-        const barCounter = new THREE.Mesh(
-          new THREE.BoxGeometry(3.4, 1.05, 0.9),
-          new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.5, metalness: 0.1 })
-        );
-        barCounter.position.set(7.2, 0.525, -1.2);
-        scene.add(barCounter);
+        const barCounter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.05, 0.9), new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.5, metalness: 0.1 }));
+        barCounter.position.set(7.2, 0.525, -1.2); scene.add(barCounter);
 
         const interiorLightBar = new THREE.Mesh(
           new THREE.BoxGeometry(3.6, 0.08, 0.18),
-          new THREE.MeshStandardMaterial({
-            color: 0xffdca0,
-            emissive: 0xffa834,
-            emissiveIntensity: 3.4,
-            toneMapped: false
-          })
+          new THREE.MeshStandardMaterial({ color: 0xffdca0, emissive: 0xffa834, emissiveIntensity: 3.4, toneMapped: false })
         );
-        interiorLightBar.position.set(7.2, 3.25, -1.2);
-        scene.add(interiorLightBar);
+        interiorLightBar.position.set(7.2, 3.25, -1.2); scene.add(interiorLightBar);
 
-        // 4 Bahías de carga (tótems PBR + tiras LED emisivas + slots de vehículo)
+        // 4 Bahías de carga
         const bayPositionsX = [-7.2, -3.9, -0.6, 2.7];
-        const placeholderColors = {
-          'BAHIA-01': 0x6b7280,
-          'BAHIA-02': 0xebe9e4,
-          'BAHIA-03': 0x3b82f6,
-          'BAHIA-04': 0x3f4856
-        };
-
-        bayPositionsX.forEach((posX, index) => {
-          const bay = bays[index];
-          if (!bay) return;
-
-          const lineMat = new THREE.MeshBasicMaterial({
-            color: bay.status === 'charging' ? 0xc5a059 : 0x334155
-          });
+        bayPositionsX.forEach((posX, idx) => {
+          const bay = state.bays[idx];
+          const lineMat = new THREE.MeshBasicMaterial({ color: bay.status === 'charging' ? 0xc5a059 : 0x334155 });
           const leftLine = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.015, 5.2), lineMat);
-          leftLine.position.set(posX - 1.3, 0.01, 0);
-          scene.add(leftLine);
-
+          leftLine.position.set(posX - 1.3, 0.01, 0); scene.add(leftLine);
           const rightLine = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.015, 5.2), lineMat);
-          rightLine.position.set(posX + 1.3, 0.01, 0);
-          scene.add(rightLine);
+          rightLine.position.set(posX + 1.3, 0.01, 0); scene.add(rightLine);
 
           const totem = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.95, 0.42), bronzeMat);
-          totem.position.set(posX, 0.975, -2.9);
-          totem.castShadow = true;
-          scene.add(totem);
+          totem.position.set(posX, 0.975, -2.9); totem.castShadow = true; scene.add(totem);
 
-          const ledMat = new THREE.MeshStandardMaterial({
-            color: bay.status === 'charging' ? 0xfff1d6 : 0x34d399,
-            emissive: bay.status === 'charging' ? 0xf5b963 : 0x10b981,
-            emissiveIntensity: 3.0,
-            toneMapped: false
-          });
-          const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.55, 0.04), ledMat);
-          ledStrip.position.set(posX, 1.0, -2.68);
-          scene.add(ledStrip);
+          const ledStrip = new THREE.Mesh(
+            new THREE.BoxGeometry(0.06, 1.55, 0.04),
+            new THREE.MeshStandardMaterial({
+              color: bay.status === 'charging' ? 0xfff1d6 : 0x34d399,
+              emissive: bay.status === 'charging' ? 0xf5b963 : 0x10b981,
+              emissiveIntensity: 3.0, toneMapped: false
+            })
+          );
+          ledStrip.position.set(posX, 1.0, -2.68); scene.add(ledStrip);
 
           const carSlot = new THREE.Group();
           carSlot.position.set(posX, 0, 0.15);
           scene.add(carSlot);
-          slotsRef.current[bay.id] = carSlot;
+          slots[bay.id] = carSlot;
 
           if (bay.status === 'charging') {
-            carSlot.add(buildPlaceholderEV(THREE, placeholderColors[bay.id] || 0x64748b));
+            carSlot.add(buildPlaceholderEV(defaultColors[bay.id]));
           }
         });
 
-        handleResize = () => {
-          if (!containerRef.current || !renderer) return;
-          const w = containerRef.current.clientWidth || 800;
-          const h = containerRef.current.clientHeight || 440;
-          camera.aspect = w / h;
-          camera.updateProjectionMatrix();
-          renderer.setSize(w, h);
+        const handleResize = () => {
+          const w = container.clientWidth || 800;
+          const h = container.clientHeight || 440;
+          camera3D.aspect = w / h;
+          camera3D.updateProjectionMatrix();
+          renderer3D.setSize(w, h);
         };
         window.addEventListener('resize', handleResize);
         if (typeof ResizeObserver !== 'undefined') {
-          resizeObserver = new ResizeObserver(() => handleResize());
-          resizeObserver.observe(container);
+          new ResizeObserver(handleResize).observe(container);
         }
 
         const clock = new THREE.Clock();
         const animate = () => {
-          animationId = requestAnimationFrame(animate);
+          requestAnimationFrame(animate);
           const elapsed = clock.getElapsedTime();
-
-          // Oleaje suave del océano Atlántico
           oceanMesh.position.y = -1.15 + Math.sin(elapsed * 0.85) * 0.06;
-
-          // Pulso del faro de la Torre de Hércules
-          const pulse = 0.7 + 0.3 * Math.sin(elapsed * 1.8);
-          beaconMesh.scale.setScalar(pulse);
-
+          beaconMesh.scale.setScalar(0.7 + 0.3 * Math.sin(elapsed * 1.8));
           controls.update();
-          renderer.render(scene, camera);
+          renderer3D.render(scene, camera3D);
         };
         animate();
-
-        if (mounted) setStatus3D('ready');
+        loadingEl.classList.add('hidden');
       } catch (err) {
-        if (mounted) {
-          setStatus3D('error');
-          setErrorMsg('No se pudo inicializar el motor 3D WebGL en este navegador.');
-        }
+        loadingEl.classList.add('hidden');
+        errorEl.textContent = 'No se pudo inicializar WebGL 3D en este navegador.';
+        errorEl.classList.remove('hidden');
+        errorEl.classList.add('flex');
       }
     }
 
-    initScene();
-
-    return () => {
-      mounted = false;
-      if (animationId) cancelAnimationFrame(animationId);
-      if (handleResize) window.removeEventListener('resize', handleResize);
-      if (resizeObserver) resizeObserver.disconnect();
-      if (controls) controls.dispose();
-      if (envRT) envRT.dispose();
-      if (pmremGenerator) pmremGenerator.dispose();
-      disposableTextures.forEach((t) => t?.dispose?.());
-      if (renderer) renderer.dispose();
-      slotsRef.current = {};
-    };
-  }, []);
-
-  // Sincronizar iluminación ambiental de la marquesina y calidez del pabellón
-  useEffect(() => {
-    if (canopyLightRef.current) {
-      if (canopyLighting === 'amber') {
-        canopyLightRef.current.color.setHex(0xd4a95a);
-        canopyLightRef.current.intensity = 34;
-      } else if (canopyLighting === 'architectural') {
-        canopyLightRef.current.color.setHex(0xffffff);
-        canopyLightRef.current.intensity = 38;
-      } else {
-        canopyLightRef.current.color.setHex(0x10b981);
-        canopyLightRef.current.intensity = 22;
-      }
-    }
-    if (pavilionLightRef.current) {
-      pavilionLightRef.current.intensity = (pavilionWarmth / 100) * 44;
-    }
-  }, [canopyLighting, pavilionWarmth]);
-
-  // Cargar / reemplazar modelos .glb subidos por el usuario y aplicar escala/rotación
-  useEffect(() => {
-    if (status3D !== 'ready' || !loaderRef.current || !threeRef.current) return;
-    const THREE = threeRef.current;
-    const loader = loaderRef.current;
-
-    bays.forEach((bay) => {
-      const slot = slotsRef.current[bay.id];
+    function loadGlbIntoSlot(bayId, file) {
+      const slot = slots[bayId];
       if (!slot) return;
+      if (state.customModels[bayId]?.url) URL.revokeObjectURL(state.customModels[bayId].url);
+      const url = URL.createObjectURL(file);
+      state.customModels[bayId] = { url, name: file.name, rotationDeg: 0, scaleMult: 1 };
 
-      const custom = customModels[bay.id];
-      const currentUrl = slot.userData.loadedUrl || null;
-      const targetUrl = custom ? custom.url : null;
+      const badge = document.getElementById('loading-bay-badge');
+      badge.textContent = `Cargando ${bayId}...`;
+      badge.classList.remove('hidden');
 
-      // Actualizar rotación y multiplicador de escala si ya está cargado
-      if (currentUrl === targetUrl && custom) {
-        slot.rotation.y = ((custom.rotationDeg || 0) * Math.PI) / 180;
-        const mult = custom.scaleMult || 1;
-        slot.scale.setScalar(mult);
-        return;
-      }
+      while (slot.children.length > 0) slot.remove(slot.children[0]);
+      slot.rotation.y = 0; slot.scale.setScalar(1);
 
-      if (currentUrl === targetUrl) return;
-
-      // Limpiar slot actual
-      while (slot.children.length > 0) {
-        slot.remove(slot.children[0]);
-      }
-      slot.rotation.y = 0;
-      slot.scale.setScalar(1);
-
-      if (targetUrl) {
-        setLoadingBay(bay.id);
-        loader.load(
-          targetUrl,
-          (gltf) => {
-            const model = gltf.scene;
-            model.traverse((node) => {
-              if (node.isMesh) {
-                node.castShadow = true;
-                node.receiveShadow = true;
-                // Realzar reflejos PBR del entorno Hora Azul en modelos .glb importados
-                if (node.material) {
-                  const mats = Array.isArray(node.material) ? node.material : [node.material];
-                  mats.forEach((m) => {
-                    if ('envMapIntensity' in m) m.envMapIntensity = 1.45;
-                  });
-                }
+      gltfLoader.load(
+        url,
+        (gltf) => {
+          const model = gltf.scene;
+          model.traverse((node) => {
+            if (node.isMesh) {
+              node.castShadow = true; node.receiveShadow = true;
+              if (node.material) {
+                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                mats.forEach((m) => { if ('envMapIntensity' in m) m.envMapIntensity = 1.45; });
               }
-            });
+            }
+          });
+          const box = new THREE.Box3().setFromObject(model);
+          const size = new THREE.Vector3(); box.getSize(size);
+          const baseScale = 4.35 / Math.max(size.x, size.y, size.z, 0.001);
+          model.scale.setScalar(baseScale);
 
-            // Auto-escalado para caber limpiamente en la plaza (~4.35 m)
-            const box = new THREE.Box3().setFromObject(model);
-            const size = new THREE.Vector3();
-            box.getSize(size);
-            const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-            const baseScale = 4.35 / maxDim;
-            model.scale.setScalar(baseScale);
+          const scaledBox = new THREE.Box3().setFromObject(model);
+          const center = new THREE.Vector3(); scaledBox.getCenter(center);
+          model.position.x -= center.x;
+          model.position.z -= center.z;
+          model.position.y -= scaledBox.min.y;
 
-            // Centrar X/Z y apoyar ruedas exactamente sobre Y = 0
-            const scaledBox = new THREE.Box3().setFromObject(model);
-            const center = new THREE.Vector3();
-            scaledBox.getCenter(center);
-            model.position.x -= center.x;
-            model.position.z -= center.z;
-            model.position.y -= scaledBox.min.y;
-
-            slot.add(model);
-            slot.rotation.y = ((custom.rotationDeg || 0) * Math.PI) / 180;
-            slot.scale.setScalar(custom.scaleMult || 1);
-            slot.userData.loadedUrl = targetUrl;
-            setLoadingBay((prev) => (prev === bay.id ? null : prev));
-          },
-          undefined,
-          () => {
-            slot.userData.loadedUrl = null;
-            setLoadingBay((prev) => (prev === bay.id ? null : prev));
-          }
-        );
-      } else {
-        const defaultColors = {
-          'BAHIA-01': 0x6b7280,
-          'BAHIA-02': 0xebe9e4,
-          'BAHIA-03': 0x3b82f6,
-          'BAHIA-04': 0x4b5563
-        };
-        if (bay.status === 'charging') {
-          slot.add(buildPlaceholderEV(THREE, defaultColors[bay.id] || 0x64748b));
+          slot.add(model);
+          badge.classList.add('hidden');
+          renderGlbControls();
+          showBanner(`Modelo 3D "${file.name}" cargado en ${bayId.replace('BAHIA-', 'Bahía ')}`);
+        },
+        undefined,
+        () => {
+          badge.classList.add('hidden');
+          showBanner('Error al leer el archivo .glb seleccionado.');
         }
-        slot.userData.loadedUrl = null;
-      }
-    });
-  }, [customModels, status3D, bayStatusKey]);
-
-  return (
-    <section className="rounded-3xl bg-[#0F1522]/95 border border-[#C5A059]/30 overflow-hidden shadow-2xl">
-      <div className="px-6 py-4 border-b border-white/[0.07] bg-gradient-to-r from-[#141C2B] via-[#101624] to-[#1D1610] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#C5A059] font-medium">
-            <Box className="w-4 h-4" />
-            <span>VISOR 3D PBR · TERRENO FRACTAL</span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] text-slate-300">
-              <Layers className="w-3 h-3 text-[#C5A059]" /> PBR + PMREM
-            </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] text-slate-300">
-              <Mountain className="w-3 h-3 text-sky-400" /> Costa fBm
-            </span>
-          </div>
-          <h3 className="text-base sm:text-lg font-medium text-white mt-0.5">
-            Escena Arquitectónica 3D · Bahías 01–04
-          </h3>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          {loadingBay && (
-            <span className="px-2.5 py-1 rounded-full bg-[#C5A059]/20 text-[#F7E7CE] font-mono text-[11px]">
-              Cargando {loadingBay}...
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Lienzo WebGL Three.js */}
-      <div className="relative w-full h-[380px] sm:h-[460px] bg-[#070D1A] overflow-hidden">
-        <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
-        {status3D === 'loading' && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#070D1A]/85 text-xs text-[#F7E7CE] gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#C5A059] animate-ping" />
-            <span>Inicializando escena 3D de La Coruña...</span>
-          </div>
-        )}
-        {status3D === 'error' && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#070D1A]/90 text-xs text-rose-300 px-4 text-center">
-            {errorMsg}
-          </div>
-        )}
-      </div>
-
-      {/* Controles de carga de archivos .glb por cada una de las 4 bahías */}
-      <div className="p-4 sm:p-5 bg-[#0B101B] border-t border-white/[0.07] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {bays.map((bay) => {
-          const modelInfo = customModels[bay.id];
-          return (
-            <div
-              key={bay.id}
-              className="p-3.5 rounded-2xl bg-[#0F1522] border border-white/[0.07] flex flex-col justify-between gap-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-[#F7E7CE]">
-                  BAHÍA {bay.number}
-                </span>
-                <span className="text-[10px] text-slate-400 truncate max-w-[140px]">
-                  {modelInfo ? modelInfo.name : 'Silueta EV por defecto'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <label className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-[#C5A059] hover:bg-[#d3af68] text-[#070B14] transition cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Cargar .glb</span>
-                  <input
-                    type="file"
-                    accept=".glb,.gltf"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) onUploadGlb(bay.id, file);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-
-                {modelInfo && (
-                  <button
-                    onClick={() => onResetGlb(bay.id)}
-                    title="Restablecer modelo"
-                    className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 border border-white/10 transition cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {/* Ajuste fino de escala y rotación cuando el usuario carga un .glb */}
-              {modelInfo && (
-                <div className="pt-2 border-t border-white/[0.06] space-y-2 text-[10px] text-slate-400">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>Rotación Y ({modelInfo.rotationDeg}°)</span>
-                    <input
-                      type="range"
-                      min="-180"
-                      max="180"
-                      step="15"
-                      value={modelInfo.rotationDeg}
-                      onChange={(e) =>
-                        onUpdateTransform(bay.id, { rotationDeg: Number(e.target.value) })
-                      }
-                      className="w-24 accent-[#C5A059] cursor-pointer"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span>Escala ({formatES(modelInfo.scaleMult, 2)}x)</span>
-                    <input
-                      type="range"
-                      min="0.6"
-                      max="1.5"
-                      step="0.05"
-                      value={modelInfo.scaleMult}
-                      onChange={(e) =>
-                        onUpdateTransform(bay.id, { scaleMult: Number(e.target.value) })
-                      }
-                      className="w-24 accent-[#C5A059] cursor-pointer"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-export default function App() {
-  const [bays, setBays] = useState(INITIAL_BAYS);
-  const [selectedBayId, setSelectedBayId] = useState('BAHIA-01');
-  const [activeTab, setActiveTab] = useState('overview');
-  const [liveSim, setLiveSim] = useState(true);
-  const [canopyLighting, setCanopyLighting] = useState('amber');
-  const [pavilionWarmth, setPavilionWarmth] = useState(82);
-  const [tariffRate, setTariffRate] = useState(0.55);
-  const [orders, setOrders] = useState(INITIAL_ESPRESSO_ORDERS);
-  const [vipBanner, setVipBanner] = useState(null);
-  const [clockStr, setClockStr] = useState('21:34:12');
-
-  // Estado del visor 3D y modelos .glb locales
-  const [show3DViewer, setShow3DViewer] = useState(true);
-  const [customModels, setCustomModels] = useState({});
-  const customModelsRef = useRef({});
-
-  useEffect(() => {
-    customModelsRef.current = customModels;
-  }, [customModels]);
-
-  // Limpiar URLs de objeto al desmontar
-  useEffect(() => {
-    return () => {
-      Object.values(customModelsRef.current).forEach((m) => {
-        if (m?.url) URL.revokeObjectURL(m.url);
-      });
-    };
-  }, []);
-
-  // Reloj en tiempo real (Hora peninsular española)
-  useEffect(() => {
-    const updateClock = () => {
-      try {
-        const now = new Date();
-        setClockStr(
-          now.toLocaleTimeString('es-ES', {
-            timeZone: 'Europe/Madrid',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit'
-          })
-        );
-      } catch {
-        setClockStr(new Date().toLocaleTimeString('es-ES'));
-      }
-    };
-    updateClock();
-    const timer = setInterval(updateClock, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Simulación de telemetría en vivo
-  useEffect(() => {
-    if (!liveSim) return;
-    const interval = setInterval(() => {
-      setBays((prev) =>
-        prev.map((bay) => {
-          if (bay.status !== 'charging') return bay;
-          const jitter = (Math.random() - 0.48) * 3.4;
-          const nextPower = Math.max(45, Math.min(bay.maxKw, bay.powerKw + jitter));
-          const socIncrement = nextPower / 3200;
-          const nextSoc = Math.min(bay.targetSoc, bay.soc + socIncrement);
-          const nextKwh = bay.kwhDelivered + nextPower / 1800;
-          return {
-            ...bay,
-            powerKw: nextPower,
-            soc: nextSoc,
-            kwhDelivered: nextKwh
-          };
-        })
       );
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [liveSim]);
+    }
 
-  const handleUploadGlb = (bayId, file) => {
-    const objectUrl = URL.createObjectURL(file);
-    setCustomModels((prev) => {
-      if (prev[bayId]?.url) URL.revokeObjectURL(prev[bayId].url);
-      return {
-        ...prev,
-        [bayId]: {
-          url: objectUrl,
-          name: file.name,
-          rotationDeg: 0,
-          scaleMult: 1
+    function resetSlotToDefault(bayId) {
+      const slot = slots[bayId];
+      if (!slot) return;
+      if (state.customModels[bayId]?.url) URL.revokeObjectURL(state.customModels[bayId].url);
+      delete state.customModels[bayId];
+      while (slot.children.length > 0) slot.remove(slot.children[0]);
+      slot.rotation.y = 0; slot.scale.setScalar(1);
+      const bay = state.bays.find((b) => b.id === bayId);
+      if (bay && bay.status === 'charging') {
+        slot.add(buildPlaceholderEV(defaultColors[bayId]));
+      }
+      renderGlbControls();
+    }
+
+    // --- RENDERIZADO DE GRÁFICOS SVG LIMPIOS ---
+    function renderPowerCurveChart() {
+      const container = document.getElementById('power-curve-chart');
+      const bay = state.bays.find((b) => b.id === state.selectedBayId) || state.bays[0];
+      const data = CHARGING_CURVES[bay.id];
+      const w = 640, h = 230, padL = 48, padR = 18, padT = 18, padB = 32;
+      const maxKw = 300;
+      const pts = data.map((d, i) => {
+        const x = padL + (i / (data.length - 1)) * (w - padL - padR);
+        const y = padT + (1 - d.kw / maxKw) * (h - padT - padB);
+        return { x, y, ...d };
+      });
+      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${h - padB} L ${pts[0].x.toFixed(1)} ${h - padB} Z`;
+
+      const yTicks = [0, 75, 150, 225, 300].map((v) => {
+        const y = padT + (1 - v / maxKw) * (h - padT - padB);
+        return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" />
+                <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="10">${v} kW</text>`;
+      }).join('');
+
+      const xLabels = pts.map((p) =>
+        `<text x="${p.x}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="10">${p.soc}</text>
+         <circle cx="${p.x}" cy="${p.y}" r="3.5" fill="#F7E7CE" stroke="#C5A059" stroke-width="2"><title>${p.soc}: ${p.kw} kW</title></circle>`
+      ).join('');
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-full overflow-visible">
+          <defs>
+            <linearGradient id="bronzeFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stop-color="#C5A059" stop-opacity="0.52"/>
+              <stop offset="95%" stop-color="#C5A059" stop-opacity="0.02"/>
+            </linearGradient>
+          </defs>
+          ${yTicks}
+          <path d="${areaPath}" fill="url(#bronzeFill)" />
+          <path d="${linePath}" fill="none" stroke="#C5A059" stroke-width="2.5" />
+          ${xLabels}
+        </svg>`;
+    }
+
+    function renderEnergyMixChart() {
+      const container = document.getElementById('energy-mix-chart');
+      const w = 640, h = 250, padL = 48, padR = 20, padT = 20, padB = 34;
+      const maxTotal = 700;
+      const barW = 54;
+
+      const yTicks = [0, 175, 350, 525, 700].map((v) => {
+        const y = padT + (1 - v / maxTotal) * (h - padT - padB);
+        return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" />
+                <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="10">${v} kW</text>`;
+      }).join('');
+
+      const bars = ENERGY_MIX.map((d, i) => {
+        const cx = padL + ((i + 0.5) / ENERGY_MIX.length) * (w - padL - padR);
+        const usableH = h - padT - padB;
+        const hEolica = (d.eolica / maxTotal) * usableH;
+        const hBat = (d.bateria / maxTotal) * usableH;
+        const hRed = (d.red / maxTotal) * usableH;
+        const yE = h - padB - hEolica;
+        const yB = yE - hBat;
+        const yR = yB - hRed;
+        return `
+          <rect x="${cx - barW / 2}" y="${yE}" width="${barW}" height="${hEolica}" rx="4" fill="#38bdf8" fill-opacity="0.55"><title>Eólica: ${d.eolica} kW</title></rect>
+          <rect x="${cx - barW / 2}" y="${yB}" width="${barW}" height="${hBat}" rx="2" fill="#C5A059" fill-opacity="0.65"><title>BESS: ${d.bateria} kW</title></rect>
+          <rect x="${cx - barW / 2}" y="${yR}" width="${barW}" height="${hRed}" rx="4" fill="#64748b" fill-opacity="0.5"><title>Red: ${d.red} kW</title></rect>
+          <text x="${cx}" y="${h - 10}" text-anchor="middle" fill="#94a3b8" font-size="10">${d.hora}</text>`;
+      }).join('');
+
+      container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="w-full h-full">${yTicks}${bars}</svg>`;
+    }
+
+    // --- RENDERIZADO DE INTERFAZ ---
+    function renderGlbControls() {
+      const grid = document.getElementById('glb-controls-grid');
+      grid.innerHTML = state.bays.map((bay) => {
+        const info = state.customModels[bay.id];
+        return `
+          <div class="p-3.5 rounded-2xl bg-[#0F1522] border border-white/[0.07] flex flex-col justify-between gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-semibold text-[#F7E7CE]">BAHÍA ${bay.number}</span>
+              <span class="text-[10px] text-slate-400 truncate max-w-[140px]">${info ? info.name : 'Silueta EV por defecto'}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-[#C5A059] hover:bg-[#d3af68] text-[#070B14] transition cursor-pointer">
+                <span>⬆ Cargar .glb</span>
+                <input type="file" accept=".glb,.gltf" data-bay-upload="${bay.id}" class="hidden" />
+              </label>
+              ${info ? `<button data-bay-reset="${bay.id}" title="Restablecer modelo" class="px-2.5 py-1.5 rounded-xl text-[11px] bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 border border-white/10 cursor-pointer">↺</button>` : ''}
+            </div>
+            ${info ? `
+              <div class="pt-2 border-t border-white/[0.06] space-y-2 text-[10px] text-slate-400">
+                <div class="flex items-center justify-between gap-2">
+                  <span>Rotación Y (${info.rotationDeg}°)</span>
+                  <input type="range" min="-180" max="180" step="15" value="${info.rotationDeg}" data-bay-rot="${bay.id}" class="w-24 cursor-pointer" />
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span>Escala (${formatES(info.scaleMult, 2)}x)</span>
+                  <input type="range" min="0.6" max="1.5" step="0.05" value="${info.scaleMult}" data-bay-scale="${bay.id}" class="w-24 cursor-pointer" />
+                </div>
+              </div>` : ''}
+          </div>`;
+      }).join('');
+
+      grid.querySelectorAll('[data-bay-upload]').forEach((input) => {
+        input.addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (file) loadGlbIntoSlot(input.dataset.bayUpload, file);
+          e.target.value = '';
+        });
+      });
+      grid.querySelectorAll('[data-bay-reset]').forEach((btn) => {
+        btn.addEventListener('click', () => resetSlotToDefault(btn.dataset.bayReset));
+      });
+      grid.querySelectorAll('[data-bay-rot]').forEach((slider) => {
+        slider.addEventListener('input', (e) => {
+          const id = slider.dataset.bayRot;
+          const deg = Number(e.target.value);
+          state.customModels[id].rotationDeg = deg;
+          if (slots[id]) slots[id].rotation.y = (deg * Math.PI) / 180;
+          slider.previousElementSibling.textContent = `Rotación Y (${deg}°)`;
+        });
+      });
+      grid.querySelectorAll('[data-bay-scale]').forEach((slider) => {
+        slider.addEventListener('input', (e) => {
+          const id = slider.dataset.bayScale;
+          const mult = Number(e.target.value);
+          state.customModels[id].scaleMult = mult;
+          if (slots[id]) slots[id].scale.setScalar(mult);
+          slider.previousElementSibling.textContent = `Escala (${formatES(mult, 2)}x)`;
+        });
+      });
+    }
+
+    function renderDashboard() {
+      const totalPower = state.bays.reduce((a, b) => a + (b.status === 'charging' ? b.powerKw : 0), 0);
+      const activeCount = state.bays.filter((b) => b.status === 'charging').length;
+      const totalKwh = 1482.4 + state.bays.reduce((a, b) => a + b.kwhDelivered, 0);
+
+      document.getElementById('kpi-total-power').textContent = formatES(totalPower, 1);
+      document.getElementById('kpi-power-bar').style.width = `${Math.min(100, (totalPower / 1400) * 100)}%`;
+      document.getElementById('kpi-active-bays').textContent = `${activeCount} / ${state.bays.length}`;
+      document.getElementById('kpi-revenue').textContent = `${formatES(totalKwh * state.tariffRate, 2)} €`;
+      document.getElementById('kpi-tariff-label').textContent = `(${formatES(state.tariffRate, 2)} €/kWh)`;
+      document.getElementById('kpi-energy-today').textContent = formatES(totalKwh, 1);
+
+      // Bahías
+      const baysGrid = document.getElementById('bays-grid');
+      baysGrid.innerHTML = state.bays.map((bay) => {
+        const isSelected = bay.id === state.selectedBayId;
+        const isCharging = bay.status === 'charging';
+        return `
+          <button data-select-bay="${bay.id}" class="text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+            isSelected
+              ? 'bg-[#161F33] border-[#C5A059] shadow-[0_0_24px_rgba(197,160,89,0.2)]'
+              : 'bg-[#0B101C]/90 border-white/[0.07] hover:border-white/20'
+          }">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-xs font-semibold text-[#F7E7CE]">BAHÍA ${bay.number}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                isCharging ? 'bg-[#C5A059]/20 text-[#F7E7CE]' : 'bg-emerald-500/15 text-emerald-300'
+              }">${isCharging ? 'Cargando' : 'Disponible'}</span>
+            </div>
+            <div class="mt-3 truncate">
+              <div class="text-sm font-medium text-white truncate">${bay.vehicle}</div>
+              <div class="text-[11px] text-slate-400 truncate">${bay.colorLabel}</div>
+            </div>
+            ${isCharging ? `
+              <div class="mt-4 space-y-2">
+                <div class="flex justify-between text-xs font-mono">
+                  <span class="text-[#C5A059]">${formatES(bay.powerKw, 1)} kW</span>
+                  <span class="text-slate-200">${formatES(bay.soc, 0)}% SoC</span>
+                </div>
+                <div class="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-[#C5A059] to-amber-300 transition-all duration-700" style="width:${bay.soc}%"></div>
+                </div>
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>${bay.architecture}</span>
+                  <span>~${bay.timeRemainingMin} min restantes</span>
+                </div>
+              </div>` : `
+              <div class="mt-4 pt-3 border-t border-white/[0.06] text-[11px] text-emerald-300/90">
+                Lista para carga ultrarrápida hasta 350 kW
+              </div>`}
+          </button>`;
+      }).join('');
+
+      baysGrid.querySelectorAll('[data-select-bay]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedBayId = btn.dataset.selectBay;
+          renderDashboard();
+        });
+      });
+
+      const sel = state.bays.find((b) => b.id === state.selectedBayId) || state.bays[0];
+      document.getElementById('curve-bay-label').textContent = `CURVA DE POTENCIA · BAHÍA ${sel.number}`;
+      document.getElementById('curve-vehicle-label').textContent = `${sel.vehicle} (${sel.architecture})`;
+      document.getElementById('curve-kw-label').textContent = `${formatES(sel.powerKw, 1)} kW`;
+      document.getElementById('curve-kwh-label').textContent = formatES(sel.kwhDelivered, 1);
+      renderPowerCurveChart();
+    }
+
+    function renderOrders() {
+      document.getElementById('orders-count-badge').textContent = `${state.orders.length} pedidos`;
+      const list = document.getElementById('orders-list');
+      list.innerHTML = state.orders.map((o) => `
+        <div class="p-4 rounded-2xl bg-[#0B101C] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="font-mono text-[#C5A059] font-semibold">${o.bay}</span>
+              <span class="text-slate-600">•</span>
+              <span class="text-slate-300">${o.guest}</span>
+            </div>
+            <p class="text-sm text-white mt-1">${o.item}</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-400">${o.eta}</span>
+            <button data-advance-order="${o.id}" class="px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
+              o.status === 'entregado' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+              : o.status === 'listo' ? 'bg-amber-500 text-[#070B14] font-semibold'
+              : 'bg-white/[0.07] hover:bg-white/[0.12] text-slate-200'
+            }">✓ ${o.status.charAt(0).toUpperCase() + o.status.slice(1)}</button>
+          </div>
+        </div>`).join('');
+
+      list.querySelectorAll('[data-advance-order]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ord = state.orders.find((x) => x.id === btn.dataset.advanceOrder);
+          if (!ord) return;
+          if (ord.status === 'preparando') { ord.status = 'listo'; ord.eta = 'Listo en barra'; }
+          else if (ord.status === 'listo') { ord.status = 'entregado'; ord.eta = 'Entregado'; }
+          renderOrders();
+        });
+      });
+    }
+
+    // --- EVENTOS DE NAVEGACIÓN Y CONTROLES ---
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          const active = b.dataset.tab === state.activeTab;
+          b.className = active
+            ? 'tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-[#C5A059] text-[#070B14] shadow-lg shadow-[#C5A059]/20'
+            : 'tab-btn px-3.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer bg-[#0F1522] text-slate-300 border border-white/[0.07] hover:bg-white/[0.06]';
+        });
+        ['overview', 'lounge', 'energy'].forEach((id) => {
+          document.getElementById(`view-${id}`).classList.toggle('hidden', id !== state.activeTab);
+        });
+        if (state.activeTab === 'energy') renderEnergyMixChart();
+      });
+    });
+
+    document.getElementById('btn-live-sim').addEventListener('click', (e) => {
+      state.liveSim = !state.liveSim;
+      e.currentTarget.textContent = state.liveSim ? '⏸ En Vivo' : '▶ Pausado';
+      e.currentTarget.className = state.liveSim
+        ? 'px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+        : 'px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer bg-[#0F1522] text-slate-400 border-white/[0.07]';
+    });
+
+    document.getElementById('btn-toggle-3d').addEventListener('click', (e) => {
+      state.show3D = !state.show3D;
+      document.getElementById('viewer-3d-section').classList.toggle('hidden', !state.show3D);
+      e.currentTarget.textContent = state.show3D ? '⬡ Ocultar Visor 3D' : '⬡ Mostrar Visor 3D';
+    });
+
+    document.querySelectorAll('.light-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.canopyLighting = btn.dataset.light;
+        document.querySelectorAll('.light-btn').forEach((b) => {
+          const active = b.dataset.light === state.canopyLighting;
+          b.className = active
+            ? 'light-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#C5A059] text-[#070B14] cursor-pointer'
+            : 'light-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer';
+        });
+        const sec = document.getElementById('canopy-section');
+        const map = {
+          amber: 'from-[#C5A059]/30 via-[#F59E0B]/10 to-transparent border-[#C5A059]/35',
+          architectural: 'from-white/25 via-slate-200/10 to-transparent border-white/30',
+          eco: 'from-emerald-400/25 via-teal-500/10 to-transparent border-emerald-400/35'
+        };
+        sec.className = `rounded-3xl p-5 sm:p-6 bg-gradient-to-b ${map[state.canopyLighting]} border bg-[#0F1522]/90`;
+
+        if (canopyLight) {
+          if (state.canopyLighting === 'amber') { canopyLight.color.setHex(0xd4a95a); canopyLight.intensity = 34; }
+          else if (state.canopyLighting === 'architectural') { canopyLight.color.setHex(0xffffff); canopyLight.intensity = 38; }
+          else { canopyLight.color.setHex(0x10b981); canopyLight.intensity = 22; }
         }
-      };
+      });
     });
-    setVipBanner(`Modelo 3D "${file.name}" cargado en ${bayId.replace('BAHIA-', 'Bahía ')}`);
-    setTimeout(() => setVipBanner(null), 4000);
-  };
 
-  const handleResetGlb = (bayId) => {
-    setCustomModels((prev) => {
-      const next = { ...prev };
-      if (next[bayId]?.url) URL.revokeObjectURL(next[bayId].url);
-      delete next[bayId];
-      return next;
+    document.querySelectorAll('.warmth-slider').forEach((slider) => {
+      slider.addEventListener('input', (e) => {
+        state.pavilionWarmth = Number(e.target.value);
+        document.querySelectorAll('.warmth-slider').forEach((s) => (s.value = state.pavilionWarmth));
+        document.querySelectorAll('.warmth-val').forEach((el) => (el.textContent = state.pavilionWarmth));
+        if (pavilionLight) pavilionLight.intensity = (state.pavilionWarmth / 100) * 44;
+      });
     });
-  };
 
-  const handleUpdateTransform = (bayId, patch) => {
-    setCustomModels((prev) => {
-      if (!prev[bayId]) return prev;
-      return {
-        ...prev,
-        [bayId]: { ...prev[bayId], ...patch }
-      };
+    document.querySelectorAll('.courtesy-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bayLabel = btn.dataset.courtesy;
+        state.orders.unshift({
+          id: `ORD-${Math.floor(405 + Math.random() * 500)}`,
+          bay: bayLabel,
+          guest: `Cortesía VIP · ${bayLabel}`,
+          item: 'Espresso de Especialidad + Agua Atlántica',
+          status: 'preparando',
+          eta: '2 min'
+        });
+        renderOrders();
+        showBanner(`Cortesía Espresso enviada a ${bayLabel}`);
+      });
     });
-  };
 
-  const handleSendCourtesy = (bayLabel) => {
-    const newOrder = {
-      id: `ORD-${Math.floor(405 + Math.random() * 500)}`,
-      bay: bayLabel,
-      guest: `Cortesía VIP · ${bayLabel}`,
-      item: 'Espresso de Especialidad + Agua Atlántica',
-      status: 'preparando',
-      eta: '2 min'
+    document.getElementById('tariff-slider').addEventListener('input', (e) => {
+      state.tariffRate = Number(e.target.value);
+      document.getElementById('tariff-val-display').textContent = `${formatES(state.tariffRate, 2)} €/kWh`;
+      renderDashboard();
+    });
+
+    // Reloj CET y simulación en vivo
+    function updateClock() {
+      try {
+        document.getElementById('clock-display').textContent = new Date().toLocaleTimeString('es-ES', {
+          timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+      } catch {
+        document.getElementById('clock-display').textContent = new Date().toLocaleTimeString('es-ES');
+      }
+    }
+
+    setInterval(() => {
+      if (!state.liveSim) return;
+      state.bays.forEach((bay) => {
+        if (bay.status !== 'charging') return;
+        const jitter = (Math.random() - 0.48) * 3.4;
+        bay.powerKw = Math.max(45, Math.min(bay.maxKw, bay.powerKw + jitter));
+        bay.soc = Math.min(bay.targetSoc, bay.soc + bay.powerKw / 3200);
+        bay.kwhDelivered += bay.powerKw / 1800;
+      });
+      renderDashboard();
+    }, 2000);
+
+    // Inicialización al cargar la ventana
+    window.onload = function () {
+      updateClock();
+      setInterval(updateClock, 1000);
+      renderDashboard();
+      renderOrders();
+      renderGlbControls();
+      renderEnergyMixChart();
+      init3DScene();
     };
-    setOrders((prev) => [newOrder, ...prev]);
-    setVipBanner(`Cortesía Espresso enviada a ${bayLabel}`);
-    setTimeout(() => setVipBanner(null), 3500);
-  };
-
-  const advanceOrderStatus = (id) => {
-    setOrders((prev) =>
-      prev.map((o) => {
-        if (o.id !== id) return o;
-        if (o.status === 'preparando') return { ...o, status: 'listo', eta: 'Listo en barra' };
-        if (o.status === 'listo') return { ...o, status: 'entregado', eta: 'Entregado' };
-        return o;
-      })
-    );
-  };
-
-  const selectedBay = useMemo(
-    () => bays.find((b) => b.id === selectedBayId) || bays[0],
-    [bays, selectedBayId]
-  );
-
-  const totalPowerKw = useMemo(
-    () => bays.reduce((acc, b) => acc + (b.status === 'charging' ? b.powerKw : 0), 0),
-    [bays]
-  );
-
-  const activeBaysCount = useMemo(
-    () => bays.filter((b) => b.status === 'charging').length,
-    [bays]
-  );
-
-  const totalEnergyTodayKwh = useMemo(
-    () => 1482.4 + bays.reduce((acc, b) => acc + b.kwhDelivered, 0),
-    [bays]
-  );
-
-  const canopyAccent =
-    canopyLighting === 'amber'
-      ? 'from-[#C5A059]/30 via-[#F59E0B]/10 to-transparent border-[#C5A059]/35'
-      : canopyLighting === 'architectural'
-      ? 'from-white/25 via-slate-200/10 to-transparent border-white/30'
-      : 'from-emerald-400/25 via-teal-500/10 to-transparent border-emerald-400/35';
-
-  return (
-    <div className="min-h-screen bg-[#070B14] text-slate-100 font-sans selection:bg-[#C5A059]/30 selection:text-[#F7E7CE]">
-      {/* Fondo atmosférico Hora Azul Gallega */}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-40 left-1/4 w-[620px] h-[360px] rounded-full bg-[#16345C]/30 blur-[120px]" />
-        <div className="absolute top-1/3 right-0 w-[440px] h-[440px] rounded-full bg-[#F59E0B]/10 blur-[130px]" />
-      </div>
-
-      {/* Banner de notificación VIP / Carga 3D */}
-      {vipBanner && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#141C2B]/95 border border-[#C5A059]/60 shadow-2xl text-xs text-[#F7E7CE] backdrop-blur-md">
-          <Sparkles className="w-4 h-4 text-[#C5A059]" />
-          <span>{vipBanner}</span>
-        </div>
-      )}
-
-      {/* CABECERA ARQUITECTÓNICA */}
-      <header className="relative z-20 border-b border-white/[0.07] bg-[#090E1A]/80 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col gap-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="px-3.5 py-2 rounded-2xl bg-gradient-to-br from-[#1B2333] to-[#0D1320] border border-[#C5A059]/40 shadow-[0_0_25px_rgba(197,160,89,0.18)]">
-                <span className="tracking-[0.28em] text-base sm:text-lg font-light text-[#F7E7CE]">
-                  DOMINGUES
-                </span>
-              </div>
-              <div>
-                <div className="flex items-center gap-2 text-xs text-[#C5A059]">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="font-medium tracking-wide">EN LÍNEA · HORA AZUL</span>
-                  <span className="text-slate-600">•</span>
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span className="text-slate-300">La Coruña, Galicia (ES)</span>
-                </div>
-                <p className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-slate-500" /> {clockStr} CET
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Wind className="w-3 h-3 text-sky-400" /> Brisa Atlántica 26 km/h
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Thermometer className="w-3 h-3 text-slate-400" /> 16 °C
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Droplets className="w-3 h-3 text-sky-300" /> Pavimento húmedo
-                  </span>
-                </p>
-              </div>
-            </div>
-
-            {/* Navegación principal + Simulación */}
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                { id: 'overview', label: 'Vista General', icon: Gauge },
-                { id: 'lounge', label: 'Pabellón Espresso', icon: Coffee },
-                { id: 'energy', label: 'Energía Atlántica', icon: Wind }
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
-                      active
-                        ? 'bg-[#C5A059] text-[#070B14] font-semibold shadow-lg shadow-[#C5A059]/20'
-                        : 'bg-[#0F1522] text-slate-300 border border-white/[0.07] hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-
-              <button
-                onClick={() => setLiveSim((v) => !v)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer ${
-                  liveSim
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                    : 'bg-[#0F1522] text-slate-400 border-white/[0.07]'
-                }`}
-              >
-                {liveSim ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>{liveSim ? 'En Vivo' : 'Pausado'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Control de Visor 3D e Iluminación Ambiental de la Marquesina */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.05]">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => setShow3DViewer((v) => !v)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition cursor-pointer ${
-                  show3DViewer
-                    ? 'bg-[#C5A059]/20 text-[#F7E7CE] border-[#C5A059]/50'
-                    : 'bg-[#0F1522] text-slate-300 border-white/[0.07] hover:bg-white/[0.05]'
-                }`}
-              >
-                <Box className="w-3.5 h-3.5 text-[#C5A059]" />
-                <span>{show3DViewer ? 'Ocultar Visor 3D' : 'Mostrar Visor 3D'}</span>
-              </button>
-
-              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#0F1522] border border-white/[0.07] text-xs">
-                <Lightbulb className="w-3.5 h-3.5 text-[#C5A059]" />
-                <span className="text-slate-400">Marquesina:</span>
-                <div className="flex items-center gap-1">
-                  {[
-                    { id: 'amber', label: 'Ámbar Nocturno' },
-                    { id: 'architectural', label: 'Blanco Arquitectónico' },
-                    { id: 'eco', label: 'Modo Eco' }
-                  ].map((mode) => (
-                    <button
-                      key={mode.id}
-                      onClick={() => setCanopyLighting(mode.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
-                        canopyLighting === mode.id
-                          ? 'bg-[#C5A059] text-[#070B14] font-semibold'
-                          : 'text-slate-400 hover:text-white hover:bg-white/5'
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="text-[11px] text-slate-400 font-mono">
-              CAPACIDAD HUB: <span className="text-[#F7E7CE]">1.400 kW</span> · 4 BAHÍAS ULTRARRÁPIDAS
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* CONTENIDO PRINCIPAL */}
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* KPIs PRINCIPALES */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Potencia Activa Total</span>
-              <Zap className="w-4 h-4 text-[#C5A059]" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-semibold text-white font-mono">
-                {formatES(totalPowerKw, 1)}
-              </span>
-              <span className="text-xs text-slate-400">kW / 1.400 kW</span>
-            </div>
-            <div className="mt-3 h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#C5A059] to-[#F7E7CE] transition-all duration-700"
-                style={{ width: `${Math.min(100, (totalPowerKw / 1400) * 100)}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Bahías en Carga</span>
-              <BatteryCharging className="w-4 h-4 text-emerald-400" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-semibold text-white font-mono">
-                {activeBaysCount} / {bays.length}
-              </span>
-              <span className="text-xs text-emerald-400">1 plaza libre</span>
-            </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Tótems de bronce cepillado CCS2 · Refrigeración líquida
-            </p>
-          </div>
-
-          <div className="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Origen Eólico Atlántico</span>
-              <Wind className="w-4 h-4 text-sky-400" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-semibold text-white font-mono">94,2%</span>
-              <span className="text-xs text-sky-400">Certificado 100% Renovable</span>
-            </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Parque eólico costero + BESS 1,2 MWh
-            </p>
-          </div>
-
-          <div className="p-5 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Facturación Estimada Hoy</span>
-              <Euro className="w-4 h-4 text-amber-400" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-semibold text-white font-mono">
-                {formatES(totalEnergyTodayKwh * tariffRate, 2)} €
-              </span>
-              <span className="text-xs text-slate-400">({formatES(tariffRate, 2)} €/kWh)</span>
-            </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              {formatES(totalEnergyTodayKwh, 1)} kWh suministrados hoy
-            </p>
-          </div>
-        </section>
-
-        {/* ================= VISTA 1: VISTA GENERAL ================= */}
-        {activeTab === 'overview' && (
-          <div className="space-y-6">
-            {/* VISOR 3D INTERACTIVO (.GLB) */}
-            {show3DViewer && (
-              <Hub3DViewer
-                bays={bays}
-                canopyLighting={canopyLighting}
-                pavilionWarmth={pavilionWarmth}
-                customModels={customModels}
-                onUploadGlb={handleUploadGlb}
-                onResetGlb={handleResetGlb}
-                onUpdateTransform={handleUpdateTransform}
-              />
-            )}
-
-            {/* VISTA ARQUITECTÓNICA DE LAS 4 BAHÍAS + PABELLÓN */}
-            <section
-              className={`rounded-3xl p-5 sm:p-6 bg-gradient-to-b ${canopyAccent} border bg-[#0F1522]/90`}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
-                <div>
-                  <span className="text-[11px] uppercase tracking-[0.22em] text-[#C5A059]">
-                    Marquesina Voladiza · Planta de Carga
-                  </span>
-                  <h2 className="text-lg font-medium text-white">
-                    Estado en Tiempo Real de las Bahías 01–04
-                  </h2>
-                </div>
-                <span className="text-xs text-slate-400">
-                  Haz clic en una bahía para inspeccionar su curva de carga
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {bays.map((bay) => {
-                  const isSelected = bay.id === selectedBayId;
-                  const isCharging = bay.status === 'charging';
-                  return (
-                    <button
-                      key={bay.id}
-                      onClick={() => setSelectedBayId(bay.id)}
-                      className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#161F33] border-[#C5A059] shadow-[0_0_24px_rgba(197,160,89,0.2)]'
-                          : 'bg-[#0B101C]/90 border-white/[0.07] hover:border-white/20'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-semibold text-[#F7E7CE]">
-                          BAHÍA {bay.number}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                            isCharging
-                              ? 'bg-[#C5A059]/20 text-[#F7E7CE]'
-                              : 'bg-emerald-500/15 text-emerald-300'
-                          }`}
-                        >
-                          {isCharging ? 'Cargando' : 'Disponible'}
-                        </span>
-                      </div>
-
-                      <div className="mt-3 flex items-center gap-2">
-                        <Car
-                          className={`w-4 h-4 ${
-                            isCharging ? 'text-[#C5A059]' : 'text-slate-500'
-                          }`}
-                        />
-                        <div className="truncate">
-                          <div className="text-sm font-medium text-white truncate">
-                            {bay.vehicle}
-                          </div>
-                          <div className="text-[11px] text-slate-400 truncate">
-                            {bay.colorLabel}
-                          </div>
-                        </div>
-                      </div>
-
-                      {isCharging ? (
-                        <div className="mt-4 space-y-2">
-                          <div className="flex justify-between text-xs font-mono">
-                            <span className="text-[#C5A059]">{formatES(bay.powerKw, 1)} kW</span>
-                            <span className="text-slate-200">{formatES(bay.soc, 0)}% SoC</span>
-                          </div>
-                          <div className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#C5A059] to-amber-300 transition-all duration-700"
-                              style={{ width: `${bay.soc}%` }}
-                            />
-                          </div>
-                          <div className="flex justify-between text-[10px] text-slate-400">
-                            <span>{bay.architecture}</span>
-                            <span>~{bay.timeRemainingMin} min restantes</span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-4 pt-3 border-t border-white/[0.06] text-[11px] text-emerald-300/90">
-                          Lista para carga ultrarrápida hasta 350 kW
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* TELEMETRÍA DETALLADA + CURVA DE CARGA */}
-            <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                  <div>
-                    <div className="flex items-center gap-2 text-xs text-[#C5A059]">
-                      <Activity className="w-4 h-4" />
-                      <span>CURVA DE POTENCIA · BAHÍA {selectedBay.number}</span>
-                    </div>
-                    <h3 className="text-base font-medium text-white mt-0.5">
-                      {selectedBay.vehicle} ({selectedBay.architecture})
-                    </h3>
-                  </div>
-                  <div className="text-right font-mono">
-                    <div className="text-lg font-semibold text-[#F7E7CE]">
-                      {formatES(selectedBay.powerKw, 1)} kW
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {formatES(selectedBay.kwhDelivered, 1)} kWh entregados
-                    </div>
-                  </div>
-                </div>
-
-                <div className="h-[240px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={CHARGING_CURVE_TEMPLATES[selectedBay.id]}>
-                      <defs>
-                        <linearGradient id="bronzeGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#C5A059" stopOpacity={0.55} />
-                          <stop offset="95%" stopColor="#C5A059" stopOpacity={0.02} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                      <XAxis dataKey="soc" stroke="#94a3b8" fontSize={11} />
-                      <YAxis stroke="#94a3b8" fontSize={11} unit=" kW" />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#0B101C',
-                          border: '1px solid rgba(197,160,89,0.4)',
-                          borderRadius: '12px',
-                          fontSize: '12px'
-                        }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="kw"
-                        stroke="#C5A059"
-                        strokeWidth={2.5}
-                        fill="url(#bronzeGrad)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              {/* TARJETA RÁPIDA DE HOSPITALIDAD VIP */}
-              <div className="p-6 rounded-3xl bg-gradient-to-b from-[#1E160D] to-[#0F1522] border border-amber-500/25 flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 text-xs text-amber-400 font-medium">
-                    <Coffee className="w-4 h-4" />
-                    <span>BOUTIQUE ESPRESSO BAR</span>
-                  </div>
-                  <h3 className="text-base font-medium text-white mt-1">
-                    Atención VIP a Pie de Plaza
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Envía un espresso de cortesía directamente al vehículo mientras completa la
-                    carga ultrarrápida.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  {['Bahía 01', 'Bahía 02', 'Bahía 03', 'Bahía 04'].map((label) => (
-                    <button
-                      key={label}
-                      onClick={() => handleSendCourtesy(label)}
-                      className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs font-medium transition cursor-pointer"
-                    >
-                      <Gift className="w-3.5 h-3.5" />
-                      <span>{label}</span>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="pt-3 border-t border-white/[0.07] space-y-1.5">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-400">Calidez Ámbar del Pabellón</span>
-                    <span className="font-mono text-amber-300">{pavilionWarmth}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="20"
-                    max="100"
-                    value={pavilionWarmth}
-                    onChange={(e) => setPavilionWarmth(Number(e.target.value))}
-                    className="w-full accent-amber-500 cursor-pointer"
-                  />
-                </div>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* ================= VISTA 2: PABELLÓN ESPRESSO ================= */}
-        {activeTab === 'lounge' && (
-          <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-amber-500/25 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-amber-400 font-medium">
-                    PABELLÓN DE CRISTAL · COLA DE BARISTA
-                  </span>
-                  <h2 className="text-lg font-medium text-white">Pedidos Activos en Barra</h2>
-                </div>
-                <span className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 text-xs font-mono">
-                  {orders.length} pedidos
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                {orders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="p-4 rounded-2xl bg-[#0B101C] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="font-mono text-[#C5A059] font-semibold">{order.bay}</span>
-                        <span className="text-slate-600">•</span>
-                        <span className="text-slate-300">{order.guest}</span>
-                      </div>
-                      <p className="text-sm text-white mt-1">{order.item}</p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-slate-400">{order.eta}</span>
-                      <button
-                        onClick={() => advanceOrderStatus(order.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                          order.status === 'entregado'
-                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                            : order.status === 'listo'
-                            ? 'bg-amber-500 text-[#070B14] font-semibold'
-                            : 'bg-white/[0.07] hover:bg-white/[0.12] text-slate-200'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span className="capitalize">{order.status}</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-gradient-to-b from-[#23180D] to-[#0F1522] border border-amber-500/30 space-y-5">
-              <div>
-                <h3 className="text-base font-medium text-white">Ambiente del Pabellón</h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  Controla la luminosidad cálida que irradia la fachada acristalada frente al
-                  Atlántico.
-                </p>
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-300">Intensidad Ámbar (2.700 K)</span>
-                  <span className="font-mono text-amber-300">{pavilionWarmth}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="20"
-                  max="100"
-                  value={pavilionWarmth}
-                  onChange={(e) => setPavilionWarmth(Number(e.target.value))}
-                  className="w-full accent-amber-500 cursor-pointer"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-white/[0.08] space-y-2">
-                <span className="text-xs text-slate-300 block">Cortesía rápida por bahía</span>
-                <div className="grid grid-cols-2 gap-2">
-                  {['Bahía 01', 'Bahía 02', 'Bahía 03', 'Bahía 04'].map((label) => (
-                    <button
-                      key={label}
-                      onClick={() => handleSendCourtesy(label)}
-                      className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-xs transition cursor-pointer"
-                    >
-                      + {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* ================= VISTA 3: ENERGÍA ATLÁNTICA ================= */}
-        {activeTab === 'energy' && (
-          <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07]">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <span className="text-xs text-sky-400 font-medium">
-                    MIX RENOVABLE · GALICIA
-                  </span>
-                  <h2 className="text-lg font-medium text-white">
-                    Suministro Eólico, Batería BESS y Red (kW)
-                  </h2>
-                </div>
-                <TrendingUp className="w-5 h-5 text-sky-400" />
-              </div>
-
-              <div className="h-[260px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={ENERGY_MIX_DATA}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                    <XAxis dataKey="hora" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} unit=" kW" />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0B101C',
-                        border: '1px solid rgba(56,189,248,0.35)',
-                        borderRadius: '12px',
-                        fontSize: '12px'
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="eolica"
-                      stackId="1"
-                      stroke="#38bdf8"
-                      fill="#38bdf8"
-                      fillOpacity={0.35}
-                      name="Eólica Atlántica"
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="bateria"
-                      stackId="1"
-                      stroke="#C5A059"
-                      fill="#C5A059"
-                      fillOpacity={0.35}
-                      name="Batería BESS"
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="red"
-                      stackId="1"
-                      stroke="#64748b"
-                      fill="#64748b"
-                      fillOpacity={0.25}
-                      name="Apoyo Red"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#0F1522]/90 border border-white/[0.07] space-y-5">
-              <div className="flex items-center gap-2 text-xs text-[#C5A059] font-medium">
-                <Sliders className="w-4 h-4" />
-                <span>GESTIÓN DE TARIFA DINÁMICA</span>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-300">Tarifa Ultrarrápida DC</span>
-                  <span className="font-mono text-[#F7E7CE] font-semibold">
-                    {formatES(tariffRate, 2)} €/kWh
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0.39"
-                  max="0.79"
-                  step="0.01"
-                  value={tariffRate}
-                  onChange={(e) => setTariffRate(Number(e.target.value))}
-                  className="w-full accent-[#C5A059] cursor-pointer"
-                />
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#0B101C] border border-white/[0.06] space-y-2 text-xs">
-                <div className="flex items-center gap-2 text-emerald-400 font-medium">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Estabilidad de Red Óptima</span>
-                </div>
-                <p className="text-slate-400 leading-relaxed">
-                  El banco de baterías estacionarias absorbe los picos de demanda simultánea en las
-                  4 bahías sin penalización de potencia contratada.
-                </p>
-              </div>
-            </div>
-          </section>
-        )}
-      </main>
-    </div>
-  );
-}
+  </script>
+</body>
+</html>
